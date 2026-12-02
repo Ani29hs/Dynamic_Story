@@ -1,6 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 
 const DAY_MS = 86400000
+const WAVE = 0.42
+const YAW_3D = Math.PI / 4
+const ELEV_3D = (34 * Math.PI) / 180
+const YAW_RANGE = [(8 * Math.PI) / 180, (82 * Math.PI) / 180]
+const ELEV_RANGE = [(18 * Math.PI) / 180, (62 * Math.PI) / 180]
+
 const COLOR_STEPS = [
   [235, 237, 240],
   [199, 210, 254],
@@ -15,204 +21,291 @@ const easeInOutCubic = (x) => {
   const t = clamp01(x)
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
 }
-
+const easeOutCubic = (x) => 1 - Math.pow(1 - clamp01(x), 3)
 const toKey = (ms) => new Date(ms).toISOString().slice(0, 10)
+const rgbString = (r, g, b) => `rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`
 
 const dayMs = (v) => {
   if (typeof v === 'number') return Math.floor(v / DAY_MS) * DAY_MS
   if (typeof v === 'string') {
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v)
     if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3])
+    v = new Date(v)
   }
-  return Math.floor(Date.now() / DAY_MS) * DAY_MS
+  return Date.UTC(v.getFullYear(), v.getMonth(), v.getDate())
 }
 
-function buildGrid(data, endDate) {
+const levelOf = (count, busy) => {
+  if (count <= 0) return 0
+  if (busy <= 0) return 4
+  return 1 + Math.min(3, Math.floor((count / busy) * 4))
+}
+
+function buildGrid(data, endMs, weekStart = 0) {
   const counts = new Map()
   for (const d of data) {
-    counts.set(toKey(dayMs(d.date)), (counts.get(toKey(dayMs(d.date))) || 0) + (d.count | 0))
+    if (!d || typeof d.date !== 'string') continue
+    const ms = dayMs(d.date)
+    const c = Number(d.count)
+    if (!Number.isFinite(ms) || !(c > 0) || !Number.isFinite(c)) continue
+    const k = toKey(ms)
+    counts.set(k, (counts.get(k) || 0) + c)
   }
-  const end = dayMs(endDate)
-  const total = 53 * 7
+  let start = endMs - 364 * DAY_MS
+  start -= ((new Date(start).getUTCDay() - weekStart + 7) % 7) * DAY_MS
   const cells = []
-  let maxCount = 0
-
-  for (let i = 0; i < total; i++) {
-    const ms = end - (total - 1 - i) * DAY_MS
-    const key = toKey(ms)
-    const c = counts.get(key) || 0
-    if (c > maxCount) maxCount = c
-    const level = c === 0 ? 0 : c === 1 ? 1 : c === 2 ? 2 : c === 3 ? 3 : 4
+  for (let ms = start, i = 0; ms <= endMs; ms += DAY_MS, i++) {
+    const date = toKey(ms)
     cells.push({
-      date: key,
-      count: c,
-      level,
+      date,
+      count: counts.get(date) || 0,
+      level: 0,
       week: Math.floor(i / 7),
       day: i % 7,
     })
   }
-  return { cells, weeks: 53, maxCount }
+  const nz = cells
+    .map((c) => c.count)
+    .filter((c) => c > 0)
+    .sort((a, b) => a - b)
+  const busy = nz.length ? nz[Math.floor(0.95 * (nz.length - 1))] : 0
+  for (const c of cells) c.level = levelOf(c.count, busy)
+  return {
+    cells,
+    weeks: cells.length ? cells[cells.length - 1].week + 1 : 0,
+    max: nz.length ? nz[nz.length - 1] : 0,
+  }
 }
 
-function computeStats(cells, todayKey) {
+function computeStats(cells) {
   let total = 0
-  let busiest = { date: todayKey, count: 0 }
-  let activeStreak = 0
-  let cur = 0
-
+  let best = 0
+  let bestDate = null
   for (const c of cells) {
     total += c.count
-    if (c.count > busiest.count) busiest = { date: c.date, count: c.count }
-    if (c.count > 0) {
-      cur++
-    } else {
-      cur = 0
+    if (c.count > best) {
+      best = c.count
+      bestDate = c.date
     }
   }
-  activeStreak = cur
-  const todayCell = cells.find((c) => c.date === todayKey) || cells[cells.length - 1]
+  let j = cells.length - 1
+  if (j >= 0 && cells[j].count === 0) j--
+  const endAt = j
+  while (j >= 0 && cells[j].count > 0) j--
+  const days = endAt - j
   return {
     total,
-    today: todayCell ? todayCell.count : 0,
-    busiest,
-    activeStreak,
+    busiest: { count: best, date: bestDate },
+    currentDays: days > 0 ? days : 0,
   }
 }
 
-function pointInQuad(polys, o, x, y) {
-  let inside = false
-  for (let i = 0, j = 3; i < 4; j = i++) {
-    const xi = polys[o + i * 2]
-    const yi = polys[o + i * 2 + 1]
-    const xj = polys[o + j * 2]
-    const yj = polys[o + j * 2 + 1]
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) {
-      inside = !inside
-    }
+function monthLabels(cells, weeks) {
+  const fmt = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' })
+  const out = []
+  let prev = -1
+  for (let w = 0; w < weeks; w++) {
+    const c = cells[w * 7]
+    if (!c) break
+    const m = +c.date.slice(5, 7)
+    if (m !== prev) out.push({ week: w, label: fmt.format(dayMs(c.date)) })
+    prev = m
   }
-  return inside
+  if (out.length > 1 && out[1].week - out[0].week < 3) out.shift()
+  return out
 }
 
-function quadPath(ctx, polys, o) {
-  ctx.moveTo(polys[o], polys[o + 1])
-  ctx.lineTo(polys[o + 2], polys[o + 3])
-  ctx.lineTo(polys[o + 4], polys[o + 5])
-  ctx.lineTo(polys[o + 6], polys[o + 7])
+const barHeight = (count, max) => (count > 0 && max > 0 ? 0.4 + Math.pow(count / max, 0.85) * 7.2 : 0.2)
+
+const riseAt = (t, week, weeks, day) => {
+  const d = (weeks > 1 ? week / (weeks - 1) : 0) * 0.36 + (day / 6) * 0.06
+  return easeOutCubic((t - d) / (1 - WAVE))
+}
+
+const camera = (e, dYaw = 0, dElev = 0) => {
+  const yaw = Math.min(YAW_RANGE[1], Math.max(0, lerp(0, YAW_3D + dYaw, e)))
+  const elev = lerp(Math.PI / 2, Math.min(ELEV_RANGE[1], Math.max(ELEV_RANGE[0], ELEV_3D + dElev)), e)
+  return { cs: Math.cos(yaw), sn: Math.sin(yaw), se: Math.sin(elev), ce: Math.cos(elev) }
+}
+
+const project = (c, x, y, z) => [x * c.cs - y * c.sn, (x * c.sn + y * c.cs) * c.se - z * c.ce]
+
+const quadPath = (ctx, p, o, r) => {
+  if (r < 0.3) {
+    ctx.moveTo(p[o], p[o + 1])
+    ctx.lineTo(p[o + 2], p[o + 3])
+    ctx.lineTo(p[o + 4], p[o + 5])
+    ctx.lineTo(p[o + 6], p[o + 7])
+    ctx.closePath()
+    return
+  }
+  ctx.moveTo((p[o + 6] + p[o]) / 2, (p[o + 7] + p[o + 1]) / 2)
+  for (let k = 0; k < 4; k++) {
+    const b = (k + 1) % 4
+    ctx.arcTo(p[o + k * 2], p[o + k * 2 + 1], p[o + b * 2], p[o + b * 2 + 1], r)
+  }
   ctx.closePath()
+}
+
+const pointInQuad = (p, o, x, y) => {
+  let sign = 0
+  for (let k = 0; k < 4; k++) {
+    const ax = p[o + k * 2]
+    const ay = p[o + k * 2 + 1]
+    const bx = p[o + ((k + 1) % 4) * 2]
+    const by = p[o + ((k + 1) % 4) * 2 + 1]
+    const cross = (bx - ax) * (y - ay) - (by - ay) * (x - ax)
+    if (Math.abs(cross) < 1e-9) continue
+    const s = cross > 0 ? 1 : -1
+    if (sign === 0) sign = s
+    else if (s !== sign) return false
+  }
+  return sign !== 0
 }
 
 const SkylineCanvas = ({ data, endDate }) => {
   const stageRef = useRef(null)
   const canvasRef = useRef(null)
+  const tipRef = useRef(null)
 
-  const [viewMode, setViewMode] = useState(
-    () => localStorage.getItem('skyline_preferred_view') || '2d'
-  )
-  const [tooltip, setTooltip] = useState({ visible: false, text: '', x: 0, y: 0 })
+  const [viewMode, setViewMode] = useState(() => localStorage.getItem('skyline_preferred_view') || '2d')
+  const [tooltip, setTooltip] = useState({ visible: false, text: '' })
 
-  const grid = useMemo(() => buildGrid(data || [], endDate), [data, endDate])
-  const stats = useMemo(() => computeStats(grid.cells, endDate), [grid.cells, endDate])
+  const endMs = useMemo(() => (endDate ? dayMs(endDate) : dayMs(new Date())), [endDate])
+  const grid = useMemo(() => buildGrid(data || [], endMs, 0), [data, endMs])
+  const stats = useMemo(() => computeStats(grid.cells), [grid.cells])
+  const months = useMemo(() => monthLabels(grid.cells, grid.weeks), [grid.cells, grid.weeks])
+
+  const todayCell = useMemo(() => {
+    const todayKey = endDate || toKey(Date.now())
+    return grid.cells.find((c) => c.date === todayKey) || grid.cells[grid.cells.length - 1]
+  }, [grid.cells, endDate])
+  const todayActions = todayCell ? todayCell.count : 0
 
   const viewRef = useRef(viewMode)
-  useEffect(() => {
-    viewRef.current = viewMode
+  const targetTRef = useRef(viewMode === '3d' ? 1 : 0)
+  const kickFnRef = useRef(null)
+
+  const handleSetView = (v) => {
+    viewRef.current = v
+    targetTRef.current = v === '3d' ? 1 : 0
+    setViewMode(v)
     try {
-      localStorage.setItem('skyline_preferred_view', viewMode)
+      localStorage.setItem('skyline_preferred_view', v)
     } catch {
-      // Ignore
+      // ignore
     }
-  }, [viewMode])
+    kickFnRef.current?.()
+  }
 
   useEffect(() => {
     const stage = stageRef.current
     const canvas = canvasRef.current
     if (!stage || !canvas) return
-
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
-    const cells = grid.cells
-    const n = cells.length
+    const n = grid.cells.length
     const weeks = grid.weeks
-    const maxCount = Math.max(1, grid.maxCount)
-
-    const wk = new Uint8Array(n)
-    const dy = new Uint8Array(n)
+    const wk = new Float32Array(n)
+    const dy = new Float32Array(n)
     const lv = new Uint8Array(n)
     const hgt = new Float32Array(n)
     const zs = new Float32Array(n)
     const hover = new Float32Array(n)
     const polys = new Float32Array(n * 24)
     const faces = new Uint8Array(n)
-    const depth = new Float32Array(n)
-    const order = new Uint16Array(n)
+    const order = Array.from({ length: n }, (_, i) => i)
 
     for (let i = 0; i < n; i++) {
-      wk[i] = cells[i].week
-      dy[i] = cells[i].day
-      lv[i] = cells[i].level
-      hgt[i] = cells[i].count > 0 ? 0.3 + (cells[i].count / maxCount) * 3.8 : 0.03
-      order[i] = i
+      const c = grid.cells[i]
+      wk[i] = c.week
+      dy[i] = c.day
+      lv[i] = c.level
+      hgt[i] = barHeight(c.count, grid.max)
     }
 
-    let W = 600
-    let Hc = 210
-    let activeIdx = -1
-    let rafId = null
-    let lastTime = performance.now()
-    let t = viewRef.current === '3d' ? 1 : 0
-    let yawGoal = 0
-    let elevGoal = 0
+    let W = 0
+    let H2 = 180
+    let H3 = 240
+    let Hmax = 240
+    let dpr = 1
+    let gutter = 28
+    let t = targetTRef.current
     let yaw = 0
     let elev = 0
+    let yawGoal = 0
+    let elevGoal = 0
+    let activeIdx = -1
+    let raf = null
+    let last = 0
     let isDragging = false
     let dragStart = { x: 0, y: 0, yaw: 0, elev: 0 }
 
-    const relayout = () => {
-      const rect = stage.getBoundingClientRect()
-      W = Math.max(320, rect.width)
-      Hc = Math.max(180, rect.height)
-      const dpr = Math.min(2, window.devicePixelRatio || 1)
-      canvas.width = Math.round(W * dpr)
-      canvas.height = Math.round(Hc * dpr)
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      draw()
+    const extent = (cam, e, full) => {
+      const w = lerp(0.78, 0.9, e)
+      const off = (1 - w) / 2
+      let minx = Infinity
+      let maxx = -Infinity
+      let miny = Infinity
+      let maxy = -Infinity
+      const add = (x, y, z) => {
+        const p = project(cam, x, y, z)
+        if (p[0] < minx) minx = p[0]
+        if (p[0] > maxx) maxx = p[0]
+        if (p[1] < miny) miny = p[1]
+        if (p[1] > maxy) maxy = p[1]
+      }
+      for (let i = 0; i < n; i++) {
+        const x0 = wk[i] + off
+        const y0 = dy[i] + off
+        const z = full ? hgt[i] * e : zs[i]
+        add(x0, y0, z)
+        add(x0 + w, y0, z)
+        add(x0, y0 + w, z)
+        add(x0 + w, y0 + w, 0)
+      }
+      add(0, 7 + 1.5 * e, 0)
+      add(weeks, 7 + 1.5 * e, 0)
+      return { minx, maxx, miny, maxy }
     }
 
     const draw = () => {
-      ctx.clearRect(0, 0, W, Hc)
-      const targetT = viewRef.current === '3d' ? 1 : 0
+      if (!W || !n) return
       const e = easeInOutCubic(t)
-      const YAW_3D = -0.35
-      const ELEV_3D = 0.56
-      const yw = YAW_3D * e + yaw * e
-      const el = ELEV_3D * e + elev * e
-      const cs = Math.cos(yw)
-      const sn = Math.sin(yw)
-      const se = Math.sin(el)
-      const ce = Math.cos(el)
-      const spanX = weeks * cs + 7 * sn
-      const spanY = (weeks * sn + 7 * cs) * se
-      const s = Math.min((W * 0.88) / Math.max(1, spanX), (Hc * 0.68) / Math.max(1, spanY))
-      const cx = weeks / 2
-      const cy = 3.5
-      const ox = W * 0.5
-      const oy = Hc * (0.5 + 0.08 * e)
-
-      const px = (x, y) => ox + ((x - cx) * cs + (y - cy) * sn) * s
-      const py = (x, y, z) => oy + (-(x - cx) * sn + (y - cy) * cs) * se * s - z * ce * s
+      const cam = camera(e, yaw, elev)
+      const Hc = lerp(H2, H3, e)
+      stage.style.height = `${Hc.toFixed(1)}px`
 
       for (let i = 0; i < n; i++) {
-        zs[i] = hgt[i] * e
-        depth[i] = -(wk[i] + 0.5 - cx) * sn + (dy[i] + 0.5 - cy) * cs
+        zs[i] = riseAt(t, wk[i], weeks, dy[i]) * hgt[i]
       }
 
-      const arr = Array.from(order)
-      arr.sort((a, b) => depth[a] - depth[b])
-      for (let i = 0; i < n; i++) order[i] = arr[i]
+      const b = extent(cam, e, false)
+      const pad = lerp(4, 18, e)
+      const left = pad + gutter * (1 - e)
+      const top = pad + 18 * (1 - e)
+      const aw = W - left - pad
+      const ah = Hc - top - pad
+      const bw = Math.max(1e-6, b.maxx - b.minx)
+      const bh = Math.max(1e-6, b.maxy - b.miny)
+      const s = Math.min(aw / bw, ah / bh)
+      const ox = left + (aw - bw * s) / 2 - b.minx * s
+      const oy = top + (ah - bh * s) / 2 - b.miny * s
+      const { cs, sn, se, ce } = cam
 
-      const w = lerp(0.76, 0.8, e)
+      const px = (x, y) => ox + (x * cs - y * sn) * s
+      const py = (x, y, z) => oy + ((x * sn + y * cs) * se - z * ce) * s
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      ctx.clearRect(0, 0, W, Hmax)
+
+      order.sort((a, c) => (wk[a] + 0.5) * sn + (dy[a] + 0.5) * cs - ((wk[c] + 0.5) * sn + (dy[c] + 0.5) * cs))
+
+      const w = lerp(0.78, 0.9, e)
       const off = (1 - w) / 2
+      const radius = lerp(0.18, 0.04, e) * s
+      const outline = (1 - e) * 0.08
       const lift = 0.7 * e
 
       for (let k = 0; k < n; k++) {
@@ -257,95 +350,153 @@ const SkylineCanvas = ({ data, endDate }) => {
         if (tall > 0.35 && w * sn * s > 0.35) f |= 2
         faces[i] = f
 
-        const col = COLOR_STEPS[lv[i]]
+        const baseCol = COLOR_STEPS[lv[i]]
+        let r = baseCol[0]
+        let g = baseCol[1]
+        let bl = baseCol[2]
         const hv = hover[i]
-        const r = Math.round(lerp(col[0], 255, 0.25 * hv))
-        const g = Math.round(lerp(col[1], 255, 0.25 * hv))
-        const b = Math.round(lerp(col[2], 255, 0.25 * hv))
+        if (hv > 0.002) {
+          r = lerp(r, 255, 0.25 * hv)
+          g = lerp(g, 255, 0.25 * hv)
+          bl = lerp(bl, 255, 0.25 * hv)
+        }
 
         if (f & 1) {
           ctx.beginPath()
-          quadPath(ctx, polys, o + 8)
-          ctx.fillStyle = `rgb(${Math.round(r * 0.82)},${Math.round(g * 0.82)},${Math.round(b * 0.82)})`
+          quadPath(ctx, polys, o + 8, 0)
+          ctx.fillStyle = rgbString(r * 0.82, g * 0.82, bl * 0.82)
           ctx.fill()
         }
         if (f & 2) {
           ctx.beginPath()
-          quadPath(ctx, polys, o + 16)
-          ctx.fillStyle = `rgb(${Math.round(r * 0.65)},${Math.round(g * 0.65)},${Math.round(b * 0.65)})`
+          quadPath(ctx, polys, o + 16, 0)
+          ctx.fillStyle = rgbString(r * 0.65, g * 0.65, bl * 0.65)
           ctx.fill()
         }
 
         ctx.beginPath()
-        quadPath(ctx, polys, o)
-        ctx.fillStyle = `rgb(${r},${g},${b})`
+        quadPath(ctx, polys, o, radius)
+        ctx.fillStyle = rgbString(r, g, bl)
         ctx.fill()
 
+        if (outline > 0.004) {
+          ctx.strokeStyle = `rgba(0,0,0,${outline.toFixed(2)})`
+          ctx.lineWidth = 1
+          ctx.stroke()
+        }
         if (hv > 0.02) {
-          ctx.strokeStyle = '#000'
+          ctx.strokeStyle = '#000000'
           ctx.lineWidth = 2
           ctx.stroke()
         }
       }
 
-      if (t !== targetT) {
-        // Animation handled in tick
+      ctx.font = '700 10px Inter, sans-serif'
+      ctx.fillStyle = '#64748b'
+      for (const m of months) {
+        const x = px(m.week + off, -0.3)
+        if (x > 10 && x < W - 30) {
+          ctx.fillText(m.label, x, py(m.week + off, -0.3, 0) - 4)
+        }
+      }
+
+      if (activeIdx >= 0 && activeIdx < n && tipRef.current) {
+        const i = activeIdx
+        const z = zs[i] + hover[i] * lift
+        const tx = px(wk[i] + 0.5, dy[i] + 0.5)
+        const ty = Math.min(py(wk[i] + off, dy[i] + off, z), py(wk[i] + off + w, dy[i] + off, z))
+        const tw = tipRef.current.offsetWidth || 180
+        const posX = Math.max(8, Math.min(W - tw - 8, tx - tw / 2))
+        const posY = Math.max(8, ty - 42)
+        tipRef.current.style.transform = `translate(${posX}px, ${posY}px)`
       }
     }
 
+    const relayout = () => {
+      const w = Math.round(stage.clientWidth)
+      if (!w || !n) return
+      W = w
+      gutter = W < 520 ? 0 : 28
+      dpr = Math.min(2, window.devicePixelRatio || 1)
+      const b2 = extent(camera(0), 0, true)
+      H2 = 20 + 4 + ((b2.maxy - b2.miny) / (b2.maxx - b2.minx)) * (W - gutter - 4)
+      const b3 = extent(camera(1), 1, true)
+      const natural = ((b3.maxy - b3.miny) / (b3.maxx - b3.minx)) * (W - 40) + 40
+      H3 = Math.max(Math.min(natural, W * 0.65, 380), 210)
+      Hmax = Math.ceil(Math.max(H2, H3))
+
+      canvas.width = Math.round(W * dpr)
+      canvas.height = Math.round(Hmax * dpr)
+      canvas.style.width = `${W}px`
+      canvas.style.height = `${Hmax}px`
+      stage.style.height = `${Hmax}px`
+      draw()
+    }
+
     const tick = (now) => {
-      rafId = null
-      const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000))
-      lastTime = now
+      raf = null
+      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000))
+      last = now
       let moving = false
 
-      const targetT = viewRef.current === '3d' ? 1 : 0
+      const targetT = targetTRef.current
       if (t !== targetT) {
-        const step = (dt * 1000) / 800
+        const step = (dt * 1000) / 1200
         t = targetT > t ? Math.min(targetT, t + step) : Math.max(targetT, t - step)
         moving = true
+      }
+
+      if (viewRef.current === '2d') {
+        yawGoal = 0
+        elevGoal = 0
       }
 
       const ko = 1 - Math.exp(-dt * 12)
       yaw += (yawGoal - yaw) * ko
       elev += (elevGoal - elev) * ko
       if (Math.abs(yawGoal - yaw) > 1e-4 || Math.abs(elevGoal - elev) > 1e-4) moving = true
+      else {
+        yaw = yawGoal
+        elev = elevGoal
+      }
 
       const kh = 1 - Math.exp(-dt * 16)
       for (let i = 0; i < n; i++) {
         const hg = i === activeIdx ? 1 : 0
-        if (hover[i] !== hg) {
-          hover[i] = Math.abs(hg - hover[i]) < 0.003 ? hg : hover[i] + (hg - hover[i]) * kh
+        const h = hover[i]
+        if (h !== hg) {
+          hover[i] = Math.abs(hg - h) < 0.003 ? hg : h + (hg - h) * kh
           moving = true
         }
       }
 
       draw()
-      if (moving) rafId = requestAnimationFrame(tick)
+      if (moving) raf = requestAnimationFrame(tick)
     }
 
     const kick = () => {
-      if (rafId) return
-      lastTime = performance.now()
-      rafId = requestAnimationFrame(tick)
+      if (raf) return
+      last = performance.now()
+      raf = requestAnimationFrame(tick)
     }
+    kickFnRef.current = kick
 
     const onPointerDown = (e) => {
       if (viewRef.current !== '3d') return
       isDragging = true
       dragStart = { x: e.clientX, y: e.clientY, yaw: yawGoal, elev: elevGoal }
+      canvas.style.cursor = 'grabbing'
     }
 
     const onPointerMove = (e) => {
       if (isDragging) {
         const dx = e.clientX - dragStart.x
         const dy = e.clientY - dragStart.y
-        yawGoal = Math.min(0.85, Math.max(-0.85, dragStart.yaw + dx * 0.006))
-        elevGoal = Math.min(0.65, Math.max(-0.45, dragStart.elev + dy * 0.004))
+        yawGoal = Math.min(YAW_RANGE[1] - YAW_3D, Math.max(YAW_RANGE[0] - YAW_3D, dragStart.yaw + dx * 0.006))
+        elevGoal = Math.min(ELEV_RANGE[1] - ELEV_3D, Math.max(ELEV_RANGE[0] - ELEV_3D, dragStart.elev + dy * 0.004))
         kick()
         return
       }
-
       const rect = canvas.getBoundingClientRect()
       const x = e.clientX - rect.left
       const y = e.clientY - rect.top
@@ -374,19 +525,14 @@ const SkylineCanvas = ({ data, endDate }) => {
 
       if (found !== activeIdx) {
         activeIdx = found
-        if (found >= 0) {
-          const cell = cells[found]
-          const isToday = cell.date === endDate
+        if (activeIdx >= 0) {
+          const cell = grid.cells[activeIdx]
+          const isToday = cell && cell.date === (endDate || toKey(Date.now()))
           const label =
-            cell.count > 0
+            cell && cell.count > 0
               ? `${cell.count} stor${cell.count === 1 ? 'y' : 'ies'} read on ${cell.date}${isToday ? ' (Today)' : ''}`
-              : `⚪ 0 stories read on ${cell.date}${isToday ? ' (Today)' : ''}`
-          setTooltip({
-            visible: true,
-            text: label,
-            x: Math.max(8, Math.min(rect.width - 210, x - 90)),
-            y: Math.max(8, y - 40),
-          })
+              : `⚪ 0 stories read on ${cell?.date}${isToday ? ' (Today)' : ''}`
+          setTooltip({ visible: true, text: label })
         } else {
           setTooltip((prev) => ({ ...prev, visible: false }))
         }
@@ -394,8 +540,17 @@ const SkylineCanvas = ({ data, endDate }) => {
       }
     }
 
+    const onPointerLeave = () => {
+      activeIdx = -1
+      setTooltip((prev) => ({ ...prev, visible: false }))
+      kick()
+    }
+
     const onPointerUp = () => {
-      isDragging = false
+      if (isDragging) {
+        isDragging = false
+        canvas.style.cursor = viewRef.current === '3d' ? 'grab' : 'default'
+      }
     }
 
     const onDblClick = () => {
@@ -404,92 +559,196 @@ const SkylineCanvas = ({ data, endDate }) => {
       kick()
     }
 
-    relayout()
-    kick()
-
     canvas.addEventListener('pointerdown', onPointerDown)
+    canvas.addEventListener('pointerleave', onPointerLeave)
     canvas.addEventListener('dblclick', onDblClick)
     window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('pointerup', onPointerUp)
     window.addEventListener('resize', relayout)
+    const initTimer = setTimeout(relayout, 40)
 
     return () => {
-      if (rafId) cancelAnimationFrame(rafId)
+      clearTimeout(initTimer)
+      if (raf) cancelAnimationFrame(raf)
       canvas.removeEventListener('pointerdown', onPointerDown)
+      canvas.removeEventListener('pointerleave', onPointerLeave)
       canvas.removeEventListener('dblclick', onDblClick)
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerup', onPointerUp)
       window.removeEventListener('resize', relayout)
     }
-  }, [grid, endDate, viewMode])
+  }, [grid, months, endDate])
 
   return (
-    <div className="bg-white border-4 border-black rounded-3xl p-6 shadow-[8px_8px_0px_#000]">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+    <div
+      className="skyline-wrapper"
+      style={{
+        position: 'relative',
+        width: '100%',
+        border: '3px solid #000',
+        background: '#ffffff',
+        borderRadius: '16px',
+        boxShadow: '6px 6px 0 #000',
+        padding: '22px',
+        fontFamily: 'inherit',
+      }}
+    >
+      <div
+        className="skyline-top-bar"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '10px',
+          marginBottom: '16px',
+        }}
+      >
         <div>
-          <span className="text-xs font-black uppercase tracking-wider text-indigo-700">
-            ⚡ DAILY STORY READING & ACTIVITY SKYLINE
-          </span>
-          <h2 className="text-2xl font-black text-black mt-0.5">
-            <span className="text-indigo-600">{stats.total}</span> Stor{stats.total === 1 ? 'y' : 'ies'} Read
-          </h2>
+          <div style={{ fontSize: '11px', fontWeight: 900, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#6366f1' }}>
+            ⚡ DAILY STORY READING &amp; ACTIVITY SKYLINE
+          </div>
+          <h3 style={{ margin: '4px 0 0', fontSize: '21px', fontWeight: 900, color: '#0f172a' }}>
+            <span style={{ color: '#4f46e5' }}>{stats.total}</span> Stor{stats.total === 1 ? 'y' : 'ies'} Read
+          </h3>
         </div>
 
-        <div className="flex items-center gap-1 bg-slate-100 border-2 border-black rounded-full p-1">
-          <button
-            type="button"
-            onClick={() => setViewMode('2d')}
-            className={`px-3.5 py-1 rounded-full text-xs font-black cursor-pointer ${
-              viewMode === '2d' ? 'bg-black text-white' : 'text-slate-600'
-            }`}
-          >
-            2D Grid
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('3d')}
-            className={`px-3.5 py-1 rounded-full text-xs font-black cursor-pointer ${
-              viewMode === '3d' ? 'bg-black text-white' : 'text-slate-600'
-            }`}
-          >
-            3D Skyline
-          </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'inline-flex', border: '2.5px solid #000', borderRadius: '10px', overflow: 'hidden', background: '#f1f5f9', padding: '3px', boxShadow: '2px 2px 0 #000' }}>
+            <button
+              type="button"
+              onClick={() => handleSetView('2d')}
+              style={{
+                border: 0,
+                padding: '6px 14px',
+                fontSize: '12px',
+                fontWeight: 900,
+                cursor: 'pointer',
+                borderRadius: '6px',
+                background: viewMode === '2d' ? '#000' : 'transparent',
+                color: viewMode === '2d' ? '#fff' : '#475569',
+                transition: 'all 0.15s ease',
+              }}
+            >
+              2D Grid
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSetView('3d')}
+              style={{
+                border: 0,
+                padding: '6px 14px',
+                fontSize: '12px',
+                fontWeight: 900,
+                cursor: 'pointer',
+                borderRadius: '6px',
+                background: viewMode === '3d' ? '#000' : 'transparent',
+                color: viewMode === '3d' ? '#fff' : '#475569',
+                transition: 'all 0.15s ease',
+              }}
+            >
+              3D Skyline
+            </button>
+          </div>
         </div>
       </div>
 
-      <div className="border-3 border-black rounded-2xl overflow-hidden bg-slate-50 shadow-[3px_3px_0px_#000]">
-        <div ref={stageRef} className="relative w-full h-[210px] overflow-hidden">
+      <div
+        className="skyline-stage-wrap"
+        style={{
+          position: 'relative',
+          width: '100%',
+          border: '2.5px solid #000',
+          borderRadius: '12px',
+          background: '#fafafa',
+          overflow: 'hidden',
+          boxShadow: '3px 3px 0 #000',
+        }}
+      >
+        <div ref={stageRef} style={{ position: 'relative', width: '100%', height: '210px', overflow: 'hidden' }}>
           <canvas
             ref={canvasRef}
-            className="w-full h-full block"
-            style={{ cursor: viewMode === '3d' ? 'grab' : 'default' }}
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              width: '100%',
+              height: '100%',
+              display: 'block',
+              outline: 'none',
+              cursor: viewMode === '3d' ? 'grab' : 'default',
+            }}
           />
-          {tooltip.visible && (
-            <div
-              className="pointer-events-none absolute z-20 bg-black text-white border-2 border-indigo-500 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap shadow-lg"
-              style={{ left: `${tooltip.x}px`, top: `${tooltip.y}px` }}
-            >
-              {tooltip.text}
-            </div>
-          )}
+          <div
+            ref={tipRef}
+            style={{
+              pointerEvents: 'none',
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              zIndex: 30,
+              opacity: tooltip.visible ? 1 : 0,
+              transition: 'opacity 0.15s ease',
+              background: '#000',
+              color: '#fff',
+              border: '2px solid #4f46e5',
+              borderRadius: '8px',
+              padding: '6px 12px',
+              fontSize: '12px',
+              fontWeight: 700,
+              whiteSpace: 'nowrap',
+              boxShadow: '0 4px 12px rgba(0,0,0,0.3)',
+            }}
+          >
+            {tooltip.text}
+          </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 border-t-3 border-black bg-white">
+        {/* Metrics row matching skyline.js */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '12px', padding: '14px 18px', borderTop: '2.5px solid #000', background: '#fff' }}>
           <div>
-            <div className="text-[11px] font-black uppercase text-slate-500">Stories Read Today</div>
-            <div className="text-xl font-black text-indigo-600">{stats.today} today</div>
+            <div style={{ fontSize: '11px', fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>Stories Read Today</div>
+            <div style={{ fontSize: '22px', fontWeight: 900, color: '#4f46e5' }}>
+              {todayActions} <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 700 }}>today</span>
+            </div>
           </div>
           <div>
-            <div className="text-[11px] font-black uppercase text-slate-500">Total Stories Read</div>
-            <div className="text-xl font-black text-blue-600">{stats.total} total</div>
+            <div style={{ fontSize: '11px', fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>Total Stories Read</div>
+            <div style={{ fontSize: '22px', fontWeight: 900, color: '#2563eb' }}>
+              {stats.total} <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 700 }}>total</span>
+            </div>
           </div>
           <div>
-            <div className="text-[11px] font-black uppercase text-slate-500">Busiest Day</div>
-            <div className="text-xl font-black text-emerald-600">{stats.busiest.count} stories</div>
+            <div style={{ fontSize: '11px', fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>Busiest Day</div>
+            <div style={{ fontSize: '22px', fontWeight: 900, color: '#059669' }}>
+              {stats.busiest.count}{' '}
+              <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 700 }}>
+                stor{stats.busiest.count === 1 ? 'y' : 'ies'}
+              </span>
+            </div>
           </div>
           <div>
-            <div className="text-[11px] font-black uppercase text-slate-500">Active Streak</div>
-            <div className="text-xl font-black text-amber-600">{stats.activeStreak} days 🔥</div>
+            <div style={{ fontSize: '11px', fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>Active Streak</div>
+            <div style={{ fontSize: '22px', fontWeight: 900, color: '#d97706' }}>
+              {stats.currentDays}{' '}
+              <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 700 }}>
+                day{stats.currentDays === 1 ? '' : 's'} 🔥
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom hint & legend bar matching skyline.js */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', padding: '8px 16px', borderTop: '1px solid #e2e8f0', background: '#f8fafc', fontSize: '11px', fontWeight: 700, color: '#64748b' }}>
+          <span>🖱️ Drag to orbit in 3D &bull; Hover day for stats &bull; Double-click resets</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+            <span>Less</span>
+            <span style={{ display: 'inline-block', width: '11px', height: '11px', borderRadius: '2px', background: '#ebedf0', border: '1px solid #cbd5e1' }} />
+            <span style={{ display: 'inline-block', width: '11px', height: '11px', borderRadius: '2px', background: '#c7d2fe', border: '1px solid #cbd5e1' }} />
+            <span style={{ display: 'inline-block', width: '11px', height: '11px', borderRadius: '2px', background: '#818cf8', border: '1px solid #cbd5e1' }} />
+            <span style={{ display: 'inline-block', width: '11px', height: '11px', borderRadius: '2px', background: '#4f46e5', border: '1px solid #cbd5e1' }} />
+            <span style={{ display: 'inline-block', width: '11px', height: '11px', borderRadius: '2px', background: '#312e81', border: '1px solid #cbd5e1' }} />
+            <span>More</span>
           </div>
         </div>
       </div>

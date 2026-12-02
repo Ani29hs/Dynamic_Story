@@ -4,8 +4,7 @@ import axiosClient from '../api/axiosClient'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { cleanSpeechText, recordDailyStoryRead } from '../utils/storyHelpers'
-import '../styles/legacy/reader.css'
-import '../styles/legacy/components21st.css'
+import ReviewsComments from '../components/ReviewsComments'
 
 const RETREAT_COST = 20
 const ENDING_XP_REWARD = 20
@@ -23,6 +22,23 @@ const PlayPage = () => {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [isTransitioning, setIsTransitioning] = useState(false)
+  const [showHintBanner, setShowHintBanner] = useState(true)
+  const endingLottieRef = useRef(null)
+
+  useEffect(() => {
+    if (currentNode?.isEnding && endingLottieRef.current && window.lottie) {
+      const container = endingLottieRef.current
+      container.innerHTML = ''
+      const anim = window.lottie.loadAnimation({
+        container,
+        renderer: 'svg',
+        loop: false,
+        autoplay: true,
+        path: '/lottie/Top Badge animation.json',
+      })
+      return () => anim.destroy()
+    }
+  }, [currentNode?.id, currentNode?.isEnding])
 
   // Web Speech API Narrator State
   const [audioEnabled, setAudioEnabled] = useState(false)
@@ -479,116 +495,375 @@ const PlayPage = () => {
   const visitedIds = session?.visitedNodeIds || []
   const freeRetreatAvailable =
     !(user?.usedFreeRetreatStories || []).includes(storyId) && !session?.freeRetreatUsed
+  const activeXp = user?.xp ?? session?.xp ?? STARTING_XP
+  const decisions = Math.max(traversalPath.length - 1, 0)
+  const pathLength = traversalPath.length
+  const charsText = currentNode.characters
+    ? `👥 PRESENT: ${(Array.isArray(currentNode.characters) ? currentNode.characters.join(', ') : currentNode.characters).toUpperCase()}`
+    : ''
 
-  return (
-    <div className="min-h-screen bg-amber-50 pb-16">
-      <main className="max-w-4xl mx-auto px-4 md:px-6 pt-8">
-        {/* Top Story HUD */}
-        <div className="bg-white border-3 border-black rounded-2xl p-4 mb-6 shadow-[4px_4px_0px_#000] flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <Link
-              to="/stories"
-              className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 border-2 border-black rounded-full text-xs font-black"
-            >
-              ← Library
-            </Link>
-            <div>
-              <h1 className="font-black text-base md:text-lg leading-tight">{story.title}</h1>
-              <span className="text-xs font-bold text-slate-500">by {story.author || 'Anonymous'}</span>
+  if (currentNode.isEnding) {
+    const endType = (currentNode.endingType || 'good').toLowerCase()
+    const endingBg =
+      endType === 'good'
+        ? '#55db9c'
+        : endType === 'mixed' || endType === 'neutral'
+          ? '#ffd731'
+          : endType === 'tragic'
+            ? '#fb923c'
+            : '#ff5c5c'
+    const endingEmoji =
+      endType === 'good' ? '🏆' : endType === 'mixed' || endType === 'neutral' ? '⚖️' : endType === 'tragic' ? '😢' : '💀'
+
+    return (
+      <main className="reader-container">
+        <div id="choicesContainer">
+          <div
+            className="story-card ending-card"
+            style={{
+              border: '3.5px solid #000',
+              borderRadius: '24px',
+              padding: '36px 32px',
+              boxShadow: '8px 8px 0px #000',
+              background: '#ffffff',
+              width: '100%',
+              boxSizing: 'border-box',
+            }}
+          >
+            <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              <div ref={endingLottieRef} style={{ width: '120px', height: '120px', margin: '0 auto 8px' }} />
+
+              <div
+                style={{
+                  background: endingBg,
+                  border: '3px solid #000',
+                  borderRadius: '100px',
+                  padding: '10px 28px',
+                  fontWeight: 900,
+                  fontSize: '20px',
+                  marginBottom: '20px',
+                  boxShadow: '4px 4px 0px #000',
+                  letterSpacing: '0.03em',
+                }}
+              >
+                {endingEmoji} {endType.toUpperCase()} ENDING
+              </div>
+
+              <h1
+                style={{
+                  fontFamily: 'var(--font-display)',
+                  fontSize: 'clamp(24px, 4vw, 38px)',
+                  textTransform: 'uppercase',
+                  marginBottom: '16px',
+                  wordBreak: 'break-word',
+                  lineHeight: 1.1,
+                }}
+              >
+                {story.title}
+              </h1>
+
+              <div
+                style={{
+                  background: 'var(--color-sky-wash, #dceeff)',
+                  border: '2px solid #000',
+                  borderRadius: '16px',
+                  padding: '22px 24px',
+                  marginBottom: '20px',
+                  boxShadow: '4px 4px 0px #000',
+                  textAlign: 'left',
+                  width: '100%',
+                  boxSizing: 'border-box',
+                }}
+              >
+                <p style={{ fontSize: '16px', lineHeight: 1.7, fontWeight: 600, color: '#000', margin: 0, whiteSpace: 'pre-line' }}>
+                  {currentNode.text}
+                </p>
+              </div>
+
+              {currentNode.endingTeaser && (
+                <p style={{ fontSize: '14px', fontWeight: 700, color: '#065f46', marginBottom: '16px' }}>
+                  {currentNode.endingTeaser}
+                </p>
+              )}
+
+              {/* Community Reviews & Comments Hub — ONLY at Ending Screen (reader.js line 1459) */}
+              <div id="endingCommunityHubContainer" style={{ width: '100%', maxWidth: '680px', margin: '16px 0 24px', textAlign: 'left' }}>
+                <ReviewsComments storyId={story.id} />
+              </div>
+
+              {/* Final Traversal Path & Decisions Showcase (reader.js lines 1415-1436) */}
+              <div
+                style={{
+                  background: '#f8fafc',
+                  border: '2.5px solid #000',
+                  borderRadius: '20px',
+                  padding: '22px 24px',
+                  margin: '16px 0 24px',
+                  boxShadow: '4px 4px 0px #000',
+                  textAlign: 'left',
+                  width: '100%',
+                  boxSizing: 'border-box',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '8px' }}>
+                  <span style={{ fontFamily: 'var(--font-display)', fontWeight: 900, fontSize: '13px', color: '#000', letterSpacing: '1px', textTransform: 'uppercase' }}>
+                    🗺️ YOUR FINAL TRAVERSAL PATH &amp; DECISIONS
+                  </span>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    <span style={{ background: '#ffde59', border: '2px solid #000', borderRadius: '100px', padding: '3px 12px', fontWeight: 900, fontSize: '11.5px', color: '#000', boxShadow: '2px 2px 0px #000' }}>
+                      DECISIONS MADE: {decisions}
+                    </span>
+                    <span style={{ background: '#34d399', border: '2px solid #000', borderRadius: '100px', padding: '3px 12px', fontWeight: 900, fontSize: '11.5px', color: '#000', boxShadow: '2px 2px 0px #000' }}>
+                      SCENES VISITED: {pathLength}
+                    </span>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {traversalPath.map((item, i) => (
+                    <div
+                      key={`${item.nodeId}_end_${i}`}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: '12px',
+                        background: '#ffffff',
+                        border: '1.5px solid #000',
+                        borderRadius: '14px',
+                        padding: '12px 16px',
+                        boxShadow: '2px 2px 0px #000',
+                      }}
+                    >
+                      <span style={{ background: '#000', color: '#fff', borderRadius: '100px', padding: '3px 9px', fontSize: '11px', fontWeight: 900, lineHeight: 1.3 }}>
+                        {i + 1}
+                      </span>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontWeight: 800, fontSize: '14px', color: '#0f172a' }}>{item.title}</div>
+                        {item.choiceText ? (
+                          <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#64748b', marginTop: '4px' }}>
+                            👉 Chosen Path: <span style={{ color: '#6c4cf1', fontWeight: 800 }}>&ldquo;{item.choiceText}&rdquo;</span>
+                          </div>
+                        ) : (
+                          <div style={{ fontSize: '12px', fontWeight: 800, color: '#166534', marginTop: '4px' }}>
+                            🏁 Final Ending Reached
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: '14px', justifyContent: 'center', flexWrap: 'wrap', width: '100%', marginTop: '10px' }}>
+                <button
+                  type="button"
+                  onClick={handleRestart}
+                  className="primary-btn shimmer-btn-21st"
+                  style={{ width: 'auto', padding: '14px 32px', fontSize: '14px', background: '#ffde59', color: '#000', border: '2.5px solid #000', borderRadius: '100px', boxShadow: '4px 4px 0px #000', fontWeight: 900, cursor: 'pointer', letterSpacing: '0.5px' }}
+                >
+                  🔄 RESTART STORY
+                </button>
+                <Link
+                  to="/stories"
+                  className="secondary-btn"
+                  style={{ width: 'auto', padding: '14px 32px', fontSize: '14px', background: '#ffffff', color: '#000', border: '2.5px solid #000', borderRadius: '100px', boxShadow: '4px 4px 0px #000', fontWeight: 900, textDecoration: 'none', letterSpacing: '0.5px' }}
+                >
+                  📚 BACK TO LIBRARY
+                </Link>
+              </div>
             </div>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="bg-yellow-300 border-2 border-black rounded-full px-3 py-1 text-xs font-black">
-              ⭐ {user?.xp ?? session?.xp ?? STARTING_XP} XP
-            </span>
-            <button
-              type="button"
-              onClick={handleRetreat}
-              disabled={traversalPath.length <= 1 || isTransitioning}
-              className="px-3.5 py-1.5 bg-sky-200 hover:bg-sky-300 disabled:opacity-40 border-2 border-black rounded-full text-xs font-black cursor-pointer"
-            >
-              ⏪ Retreat ({freeRetreatAvailable ? 'FREE' : `${RETREAT_COST} XP`})
-            </button>
-            <button
-              type="button"
-              onClick={handleRestart}
-              className="px-3.5 py-1.5 bg-white hover:bg-slate-100 border-2 border-black rounded-full text-xs font-black cursor-pointer"
-            >
-              ↻ Restart
-            </button>
-          </div>
         </div>
+      </main>
+    )
+  }
 
-        {/* Audio Narrator Controls */}
-        <div className="bg-slate-900 text-white border-3 border-black rounded-2xl p-4 mb-6 flex flex-wrap items-center justify-between gap-3 shadow-[4px_4px_0px_#000]">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={toggleAudio}
-              className={`px-4 py-2 rounded-xl border-2 border-black font-black text-xs cursor-pointer transition ${
-                audioEnabled ? 'bg-emerald-400 text-black' : 'bg-yellow-300 text-black'
-              }`}
-            >
-              {audioEnabled ? (isSpeaking ? '🔊 Narrating... (Stop)' : '🔊 Narrator ON') : '🔈 Listen to Scene'}
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <select
-              value={speechRate}
-              onChange={(e) => setSpeechRate(Number(e.target.value))}
-              className="bg-slate-800 border border-slate-600 rounded-lg px-2.5 py-1.5 font-bold"
-              aria-label="Narration speed"
-            >
-              <option value={0.85}>0.85x Slow</option>
-              <option value={1}>1.0x Normal</option>
-              <option value={1.25}>1.25x Fast</option>
-            </select>
-
-            {voices.length > 0 && (
-              <select
-                value={selectedVoiceURI}
-                onChange={(e) => setSelectedVoiceURI(e.target.value)}
-                className="bg-slate-800 border border-slate-600 rounded-lg px-2.5 py-1.5 font-bold max-w-[180px]"
-                aria-label="Narrator voice"
-              >
-                <option value="">Default Voice</option>
-                {voices.map((v) => (
-                  <option key={v.voiceURI} value={v.voiceURI}>
-                    {v.name.slice(0, 24)}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
+  return (
+    <main className="reader-container">
+      {/* Top Stat Badges & Breadcrumb Path (reader.js lines 1359-1370) */}
+      <div id="storyHeader">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '10px' }}>
+          <span className="stat-pill-yellow">DECISIONS MADE: {decisions}</span>
+          <span className="stat-pill-green">SCENE: {pathLength}</span>
         </div>
-
-        {/* Scene Card */}
-        <div className="bg-white border-4 border-black rounded-3xl p-6 md:p-10 shadow-[8px_8px_0px_#000] mb-6">
-          <div className="flex flex-wrap items-center gap-2 mb-4">
-            <span className="bg-indigo-200 border-2 border-black rounded-full px-3 py-1 text-xs font-black">
-              📍 {currentNode.location || 'Unknown Location'}
-            </span>
-            {currentNode.isEnding && (
-              <span className="bg-emerald-300 border-2 border-black rounded-full px-3 py-1 text-xs font-black uppercase">
-                🏆 {currentNode.endingType || 'Story Ending'}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center', marginBottom: '16px' }}>
+          {traversalPath.map((item, i) => (
+            <React.Fragment key={`${item.nodeId}_${i}`}>
+              <span style={{ background: '#fff', border: '2px solid #000', borderRadius: '100px', padding: '3px 12px', fontSize: '12px', fontWeight: 800, boxShadow: '2px 2px 0 #000' }}>
+                {i + 1}. {item.title}
               </span>
-            )}
+              {i < traversalPath.length - 1 && <span style={{ fontWeight: 900 }}>→</span>}
+            </React.Fragment>
+          ))}
+        </div>
+      </div>
+
+      {/* Audio Narrator Widget (reader.css) */}
+      <div className={`audio-narrator-widget ${audioEnabled ? 'active' : ''}`}>
+        <div className="narrator-status-group">
+          <div className={`soundwave-container ${isSpeaking ? 'speaking' : ''}`}>
+            <div className="soundwave-bar" />
+            <div className="soundwave-bar" />
+            <div className="soundwave-bar" />
+            <div className="soundwave-bar" />
+          </div>
+          <span className="narrator-title">
+            {audioEnabled
+              ? isSpeaking
+                ? '🔊 Narrating Scene...'
+                : '🔊 Audio Narrator Ready'
+              : '🎧 Listen to Story (Audio Mode)'}
+          </span>
+        </div>
+
+        <div className="narrator-btn-group">
+          <button
+            type="button"
+            onClick={toggleAudio}
+            className={`narrator-toggle-btn ${audioEnabled ? 'on' : 'off'}`}
+          >
+            {audioEnabled ? '⏹ Stop Audio' : '▶ Listen'}
+          </button>
+
+          <select
+            value={speechRate}
+            onChange={(e) => setSpeechRate(Number(e.target.value))}
+            className="narrator-select"
+            aria-label="Narration speed"
+          >
+            <option value={0.85}>0.85x Slow</option>
+            <option value={1}>1.0x Normal</option>
+            <option value={1.25}>1.25x Fast</option>
+          </select>
+
+          {voices.length > 0 && (
+            <select
+              value={selectedVoiceURI}
+              onChange={(e) => setSelectedVoiceURI(e.target.value)}
+              className="narrator-select"
+              aria-label="Narrator voice"
+            >
+              <option value="">Default Voice</option>
+              {voices.map((v) => (
+                <option key={v.voiceURI} value={v.voiceURI}>
+                  {v.name.slice(0, 24)}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      </div>
+
+      {/* First Scene Immersion Hint Banner */}
+      {traversalPath.length === 1 && showHintBanner && (
+        <div
+          id="immersionHintBanner"
+          style={{
+            background: '#000',
+            color: '#ffde59',
+            border: '2.5px solid #000',
+            borderRadius: '14px',
+            padding: '12px 20px',
+            marginBottom: '16px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '12px',
+            fontWeight: 800,
+            fontSize: '13px',
+            letterSpacing: '0.3px',
+            boxShadow: '4px 4px 0px #ffde59',
+          }}
+        >
+          <span style={{ fontSize: '20px', flexShrink: 0 }}>⚠️</span>
+          <span>Every path leads somewhere different. There&apos;s no wrong answer — just your story. 📖</span>
+          <button
+            type="button"
+            onClick={() => setShowHintBanner(false)}
+            style={{
+              marginLeft: 'auto',
+              background: 'transparent',
+              border: 'none',
+              color: '#ffde59',
+              fontSize: '18px',
+              cursor: 'pointer',
+              fontWeight: 900,
+              lineHeight: 1,
+              flexShrink: 0,
+            }}
+            title="Dismiss"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* Scene Card */}
+      <div id="sceneContainer">
+        <div
+          className="story-card"
+          style={{
+            border: '3px solid #000',
+            borderRadius: '24px',
+            padding: '32px',
+            boxShadow: '6px 6px 0px #000',
+            background: '#fff',
+          }}
+        >
+          <div style={{ display: 'flex', gap: '10px', marginBottom: '16px', flexWrap: 'wrap' }}>
+            <span className="stat-pill-yellow">📍 {(currentNode.location || 'UNKNOWN').toUpperCase()}</span>
+            {charsText && <span className="stat-pill-yellow">{charsText}</span>}
           </div>
 
-          <h2 className="text-2xl md:text-3xl font-black text-black mb-4">
+          <h1
+            style={{
+              fontFamily: 'var(--font-display)',
+              fontSize: '32px',
+              marginBottom: '18px',
+              textTransform: 'uppercase',
+              color: '#000',
+            }}
+          >
             {currentNode.title || 'Scene'}
-          </h2>
+          </h1>
 
-          <p className="text-base md:text-lg font-medium text-slate-800 leading-relaxed whitespace-pre-line mb-8">
-            {currentNode.text}
-          </p>
+          <div
+            style={{
+              background: 'var(--color-sky)',
+              border: '2px solid #000',
+              borderRadius: '16px',
+              padding: '20px',
+              marginBottom: '24px',
+              boxShadow: '3px 3px 0px #000',
+            }}
+          >
+            <p
+              style={{
+                fontSize: '16px',
+                lineHeight: 1.6,
+                fontWeight: 600,
+                color: '#000',
+                margin: 0,
+                whiteSpace: 'pre-line',
+              }}
+            >
+              {currentNode.text}
+            </p>
+          </div>
 
-          {!currentNode.isEnding ? (
-            <div className="space-y-3">
-              <div className="text-xs font-black uppercase text-slate-500 mb-2">Choose Your Path:</div>
-              {(currentNode.choices || []).map((choice) => {
+          <h3
+            style={{
+              fontWeight: 800,
+              fontSize: '14px',
+              textTransform: 'uppercase',
+              marginBottom: '16px',
+              color: '#000',
+            }}
+          >
+            WHAT DO YOU DO?
+          </h3>
+
+          <div id="readerChoices">
+            {(currentNode.choices || []).length > 0 ? (
+              (currentNode.choices || []).map((choice) => {
                 const alreadyVisited = visitedIds.includes(choice.targetNodeId)
                 return (
                   <button
@@ -596,70 +871,76 @@ const PlayPage = () => {
                     type="button"
                     disabled={isTransitioning}
                     onClick={() => handleSelectChoice(choice)}
-                    className="w-full text-left p-4 bg-amber-100 hover:bg-yellow-300 border-3 border-black rounded-2xl font-black text-sm md:text-base shadow-[4px_4px_0px_#000] transition flex items-center justify-between gap-3 cursor-pointer"
+                    className="primary-btn choice-btn-slush"
+                    style={
+                      alreadyVisited
+                        ? {
+                            background: '#f0f0f0',
+                            color: '#555',
+                            borderColor: '#999',
+                            boxShadow: '2px 2px 0 #999',
+                            opacity: 0.85,
+                          }
+                        : undefined
+                    }
                   >
-                    <span>➜ {choice.text}</span>
-                    {alreadyVisited && (
-                      <span className="shrink-0 bg-emerald-200 border-2 border-black rounded-full px-2.5 py-0.5 text-[10px] font-black">
-                        ✓ VISITED
-                      </span>
-                    )}
+                    <span>
+                      {choice.text}
+                      {alreadyVisited && (
+                        <span
+                          style={{
+                            fontSize: '11px',
+                            fontWeight: 900,
+                            background: '#000',
+                            color: '#fff',
+                            padding: '2px 8px',
+                            borderRadius: '100px',
+                            marginLeft: '8px',
+                            letterSpacing: '0.05em',
+                          }}
+                        >
+                          VISITED
+                        </span>
+                      )}
+                    </span>
+                    <span style={{ fontSize: '18px', fontWeight: 900 }}>→</span>
                   </button>
                 )
-              })}
-            </div>
-          ) : (
-            <div className="p-6 bg-emerald-100 border-3 border-black rounded-2xl">
-              <h3 className="text-xl font-black mb-1">
-                You Reached an Ending! ({currentNode.endingType || 'Complete'})
-              </h3>
-              {currentNode.endingTeaser && (
-                <p className="text-sm font-bold text-emerald-900 mb-4">{currentNode.endingTeaser}</p>
-              )}
-              <div className="flex flex-wrap gap-3">
-                <button
-                  type="button"
-                  onClick={handleRestart}
-                  className="px-5 py-2.5 bg-yellow-300 hover:bg-yellow-400 border-2 border-black rounded-xl font-black text-sm cursor-pointer"
-                >
-                  ↻ Play Again for Other Endings
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRetreat}
-                  className="px-5 py-2.5 bg-white hover:bg-slate-100 border-2 border-black rounded-xl font-black text-sm cursor-pointer"
-                >
-                  ⏪ Time-Warp Back 1 Step
-                </button>
-                <Link
-                  to="/stories"
-                  className="px-5 py-2.5 bg-black text-white border-2 border-black rounded-xl font-black text-sm"
-                >
-                  📚 Back to Library
-                </Link>
-              </div>
-            </div>
-          )}
-        </div>
+              })
+            ) : (
+              <p style={{ fontStyle: 'italic', color: '#666', fontWeight: 700, textAlign: 'center', margin: '16px 0' }}>
+                No choice options available for this scene yet.
+              </p>
+            )}
 
-        {/* Traversal History */}
-        <div className="bg-white border-3 border-black rounded-2xl p-5 shadow-[4px_4px_0px_#000]">
-          <div className="text-xs font-black uppercase text-slate-600 mb-3">
-            🧭 Your Journey Path ({traversalPath.length} {traversalPath.length === 1 ? 'Step' : 'Steps'})
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {traversalPath.map((step, idx) => (
-              <React.Fragment key={`${step.nodeId}_${idx}`}>
-                <span className="px-3 py-1 bg-slate-100 border-2 border-black rounded-full text-xs font-bold">
-                  {idx + 1}. {step.title}
-                </span>
-                {idx < traversalPath.length - 1 && <span className="font-black text-slate-400">→</span>}
-              </React.Fragment>
-            ))}
+            {traversalPath.length > 1 && (
+              <div
+                style={{
+                  marginTop: '24px',
+                  textAlign: 'center',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '12px',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <button
+                  type="button"
+                  className="primary-btn"
+                  onClick={handleRetreat}
+                  disabled={isTransitioning}
+                  style={{ width: 'auto', background: 'var(--color-yellow)', padding: '10px 24px' }}
+                >
+                  ← RETREAT ({freeRetreatAvailable ? 'FREE' : `-${RETREAT_COST} XP`})
+                </button>
+                <span style={{ fontWeight: 800, fontSize: '13px' }}>⭐ XP: {activeXp}</span>
+              </div>
+            )}
           </div>
         </div>
-      </main>
-    </div>
+      </div>
+    </main>
   )
 }
 

@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import '../styles/legacy/signup.css'
 
 const SignupPage = () => {
   const { register } = useAuth()

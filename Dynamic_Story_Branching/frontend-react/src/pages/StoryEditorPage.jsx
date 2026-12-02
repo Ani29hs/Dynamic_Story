@@ -1,9 +1,8 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import axiosClient from '../api/axiosClient'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import '../styles/legacy/stories.css'
 
 const GENRES = ['Fantasy', 'Sci-Fi', 'Mystery', 'Horror', 'Adventure', 'Romance', 'Thriller']
 
@@ -37,6 +36,7 @@ const StoryEditorPage = () => {
   const [choiceModalNodeId, setChoiceModalNodeId] = useState(null)
   const [choiceText, setChoiceText] = useState('')
   const [choiceTargetId, setChoiceTargetId] = useState('')
+  const pitchToastRef = useRef('')
 
   useEffect(() => {
     const load = async () => {
@@ -62,7 +62,10 @@ const StoryEditorPage = () => {
             setTitle(found.title || '')
             setDescription(found.description || '')
             setGenre(found.genre || 'Fantasy')
-            showToast('PITCH LOADED ✨', 'Pre-filled metadata from approved reader pitch!', '📝')
+            if (pitchToastRef.current !== fromPitch) {
+              pitchToastRef.current = fromPitch
+              showToast('PITCH LOADED ✨', 'Pre-filled metadata from approved reader pitch!', '📝')
+            }
           }
         } catch {
           // Ignore
@@ -287,364 +290,413 @@ const StoryEditorPage = () => {
   const nodes = Array.isArray(story?.nodes) ? story.nodes : []
 
   return (
-    <div style={{ maxWidth: '1100px', margin: '0 auto', padding: '24px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '20px' }}>
-        <Link to="/admin" className="secondary-btn" style={{ textDecoration: 'none' }}>
-          ← Back to Admin Dashboard
-        </Link>
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          {story?.id && (
-            <Link
-              to={`/admin/preview/${encodeURIComponent(story.id)}`}
-              className="secondary-btn"
-              style={{ textDecoration: 'none' }}
-            >
-              👁️ Preview Story
+    <>
+    <div className="admin-container">
+      <main>
+        {/* Title Bar matching add_stories.html */}
+        <div className="editor-header">
+          <div>
+            <h2>{story?.id ? `EDIT STORY: ${story.title}` : 'CREATE NEW STORY'}</h2>
+            <p style={{ fontWeight: 700, color: 'var(--color-carbon)' }}>
+              Define narrative metadata, scene, choices, and directed graph connections.
+            </p>
+          </div>
+          <div className="header-actions" style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+            <Link to="/admin" className="secondary-btn" style={{ textDecoration: 'none' }}>
+              ← Back to Dashboard
             </Link>
-          )}
-          <button type="button" onClick={handlePublish} className="primary-btn">
-            🌐 {story?.status === 'published' ? 'Published (Live)' : 'Publish Story'}
-          </button>
-        </div>
-      </div>
-
-      {/* Metadata Form */}
-      <form
-        onSubmit={handleSaveMetadata}
-        style={{
-          background: '#fff',
-          border: '3px solid #000',
-          borderRadius: '24px',
-          padding: '28px',
-          boxShadow: '6px 6px 0px #000',
-          marginBottom: '28px',
-        }}
-      >
-        <h1 style={{ fontSize: '24px', fontWeight: 900, marginBottom: '16px' }}>
-          {story?.id ? `✏️ Edit Story: ${story.title}` : '✨ Create New Branching Story'}
-        </h1>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', marginBottom: '14px' }}>
-          <div>
-            <label style={{ display: 'block', fontWeight: 800, fontSize: '12px', marginBottom: '6px' }}>TITLE</label>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              required
-              style={{ width: '100%', padding: '10px 12px', border: '2px solid #000', borderRadius: '12px', fontWeight: 600 }}
-            />
-          </div>
-          <div>
-            <label style={{ display: 'block', fontWeight: 800, fontSize: '12px', marginBottom: '6px' }}>AUTHOR</label>
-            <input
-              type="text"
-              value={author}
-              onChange={(e) => setAuthor(e.target.value)}
-              style={{ width: '100%', padding: '10px 12px', border: '2px solid #000', borderRadius: '12px', fontWeight: 600 }}
-            />
-          </div>
-          <div>
-            <label style={{ display: 'block', fontWeight: 800, fontSize: '12px', marginBottom: '6px' }}>GENRE</label>
-            <select
-              value={genre}
-              onChange={(e) => setGenre(e.target.value)}
-              style={{ width: '100%', padding: '10px 12px', border: '2px solid #000', borderRadius: '12px', fontWeight: 700 }}
-            >
-              {GENRES.map((g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div style={{ marginBottom: '14px' }}>
-          <label style={{ display: 'block', fontWeight: 800, fontSize: '12px', marginBottom: '6px' }}>COVER IMAGE URL</label>
-          <input
-            type="text"
-            value={imageURL}
-            onChange={(e) => setImageURL(e.target.value)}
-            placeholder="https://images.unsplash.com/..."
-            style={{ width: '100%', padding: '10px 12px', border: '2px solid #000', borderRadius: '12px', fontWeight: 600 }}
-          />
-        </div>
-
-        <div style={{ marginBottom: '16px' }}>
-          <label style={{ display: 'block', fontWeight: 800, fontSize: '12px', marginBottom: '6px' }}>DESCRIPTION</label>
-          <textarea
-            rows={3}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            style={{ width: '100%', padding: '10px 12px', border: '2px solid #000', borderRadius: '12px', fontWeight: 600 }}
-          />
-        </div>
-
-        <button type="submit" disabled={savingMeta} className="primary-btn">
-          {savingMeta ? 'SAVING...' : story?.id ? '💾 Update Metadata' : '💾 Save Draft & Enable Nodes'}
-        </button>
-      </form>
-
-      {/* Scene Graph Nodes */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-        <h2 style={{ fontSize: '22px', fontWeight: 900 }}>🧩 Scene Graph ({nodes.length} Nodes)</h2>
-        <button type="button" onClick={openAddNode} className="primary-btn">
-          + Add Scene Node
-        </button>
-      </div>
-
-      {nodes.length === 0 ? (
-        <div
-          style={{
-            background: '#fff',
-            border: '3px dashed #000',
-            borderRadius: '20px',
-            padding: '40px',
-            textAlign: 'center',
-          }}
-        >
-          <h3 style={{ fontWeight: 900, marginBottom: '6px' }}>No Scene Nodes Added</h3>
-          <p style={{ fontWeight: 600, color: '#64748b' }}>
-            Save metadata first, then click &ldquo;+ Add Scene Node&rdquo; to build your story graph.
-          </p>
-        </div>
-      ) : (
-        <div style={{ display: 'grid', gap: '16px' }}>
-          {nodes.map((node) => {
-            const isStart = story.startNodeId === node.id
-            return (
-              <div
-                key={node.id}
-                style={{
-                  background: '#fff',
-                  border: '3px solid #000',
-                  borderRadius: '20px',
-                  padding: '20px',
-                  boxShadow: '5px 5px 0px #000',
-                }}
+            {story?.id && (
+              <Link
+                to={`/admin/preview/${encodeURIComponent(story.id)}`}
+                className="secondary-btn"
+                style={{ textDecoration: 'none' }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '10px' }}>
-                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                    {isStart && (
-                      <span style={{ background: '#ffde59', border: '2px solid #000', borderRadius: '100px', padding: '2px 10px', fontSize: '11px', fontWeight: 900 }}>
-                        🚩 START NODE
-                      </span>
-                    )}
-                    {node.isEnding && (
-                      <span style={{ background: '#dcfce7', border: '2px solid #000', borderRadius: '100px', padding: '2px 10px', fontSize: '11px', fontWeight: 900 }}>
-                        🏆 ENDING ({node.endingType || 'good'})
-                      </span>
-                    )}
-                    <span style={{ fontSize: '12px', fontWeight: 700, color: '#475569' }}>
-                      📍 {node.location || 'Unknown Location'}
-                    </span>
-                  </div>
+                👁️ Preview Story
+              </Link>
+            )}
+            <button type="button" onClick={handlePublish} className="primary-btn">
+              🚀 {story?.status === 'published' ? 'Published (Live)' : 'Publish Story'}
+            </button>
+          </div>
+        </div>
 
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                    {!isStart && (
-                      <button type="button" className="secondary-btn" onClick={() => handleSetStartNode(node.id)}>
-                        🚩 Set Start
+        {/* 1. Metadata Form Section */}
+        <section className="editor-card">
+          <h3 style={{ marginBottom: '20px', fontSize: '24px' }}>STORY METADATA</h3>
+          <form onSubmit={handleSaveMetadata} id="storyForm">
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
+              <div className="form-group">
+                <label htmlFor="storyTitle">STORY TITLE *</label>
+                <input
+                  id="storyTitle"
+                  type="text"
+                  placeholder="Untitled Story"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="storyAuthor">AUTHOR NAME *</label>
+                <input
+                  id="storyAuthor"
+                  type="text"
+                  placeholder="e.g. Admin / Detective Reyes"
+                  value={author}
+                  onChange={(e) => setAuthor(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="storyGenre">GENRE *</label>
+                <select id="storyGenre" value={genre} onChange={(e) => setGenre(e.target.value)} required>
+                  {GENRES.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="storyDescr">STORY DESCRIPTION *</label>
+              <textarea
+                id="storyDescr"
+                rows={3}
+                placeholder="Brief synopsis of the interactive adventure..."
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                required
+              />
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="storyImage">COVER IMAGE URL</label>
+              <input
+                id="storyImage"
+                type="url"
+                placeholder="https://images.unsplash.com/..."
+                value={imageURL}
+                onChange={(e) => setImageURL(e.target.value)}
+              />
+            </div>
+
+            <div className="form-actions">
+              <button type="submit" disabled={savingMeta} className="primary-btn">
+                {savingMeta ? 'Saving...' : story?.id ? '💾 Save Story Metadata' : '💾 Save Draft & Enable Nodes'}
+              </button>
+            </div>
+          </form>
+        </section>
+
+        {/* 2. Scenes / Nodes Section matching add_stories.html & stories.js */}
+        <section className="nodes-section">
+          <div className="nodes-header">
+            <div>
+              <h2 style={{ fontSize: '32px' }}>STORY NODES &amp; SCENE GRAPH</h2>
+              <p style={{ fontWeight: 700, color: 'var(--color-carbon)' }}>
+                Scenes represent vertices; choices represent directed edges connecting one scene to another.
+              </p>
+            </div>
+            <button type="button" onClick={openAddNode} className="primary-btn">
+              + Add Scene Node
+            </button>
+          </div>
+        </section>
+
+        <div id="nodeHidden" className="nodes-container">
+          {nodes.length === 0 ? (
+            <div
+              style={{
+                border: '3px dashed var(--color-carbon)',
+                borderRadius: 'var(--radius-card-lg)',
+                padding: '48px 24px',
+                textAlign: 'center',
+                background: '#ffffff',
+                boxShadow: 'var(--shadow-cut)',
+                marginTop: '24px',
+              }}
+            >
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '32px', textTransform: 'uppercase', marginBottom: '12px' }}>
+                NO SCENE NODES ADDED
+              </h2>
+              <p style={{ fontWeight: 700, fontSize: '15px' }}>
+                Save metadata first, then click &ldquo;+ Add Scene Node&rdquo; above to add scenes for your story.
+              </p>
+            </div>
+          ) : (
+            nodes.map((node, index) => {
+              const isStart = story?.startNodeId === node.id
+              const typeRaw = (node.endingType || 'good').toLowerCase()
+              const endEmoji = typeRaw === 'good' ? '🏆' : typeRaw === 'bad' ? '💀' : typeRaw === 'tragic' ? '😢' : '⚖️'
+              const bgBadge =
+                typeRaw === 'good' ? '#34d399' : typeRaw === 'bad' ? '#f87171' : typeRaw === 'tragic' ? '#fb923c' : '#fbbf24'
+              const accent =
+                typeRaw === 'good' ? '#22c55e' : typeRaw === 'bad' ? '#ef4444' : typeRaw === 'tragic' ? '#f97316' : '#f59e0b'
+              const cardBg =
+                typeRaw === 'good' ? '#f0fff4' : typeRaw === 'bad' ? '#fff0f0' : typeRaw === 'tragic' ? '#fff7ed' : '#fffbeb'
+
+              const cardClass = `node-card${isStart ? ' is-start' : ''}${node.isEnding ? ' is-ending' : ''}`
+              const endingStyle =
+                !isStart && node.isEnding
+                  ? { borderLeft: `8px solid ${accent}`, background: cardBg }
+                  : undefined
+
+              return (
+                <div key={node.id} className={cardClass} style={endingStyle}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px', marginBottom: '16px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', flex: 1, minWidth: '260px' }}>
+                      <h3 style={{ fontSize: '20px', fontWeight: 800, margin: 0, lineHeight: 1.25 }}>
+                        #{index + 1}. {node.title}
+                      </h3>
+                      {isStart && <span className="badge-start">🚀 START NODE</span>}
+                      {!isStart && node.isEnding && (
+                        <span className="badge-ending" style={{ background: bgBadge }}>
+                          {endEmoji} {typeRaw.toUpperCase()} ENDING
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginLeft: 'auto' }}>
+                      {!isStart && !node.isEnding && (
+                        <button type="button" className="nav-pill" onClick={() => handleSetStartNode(node.id)}>
+                          🚀 Set as Start
+                        </button>
+                      )}
+                      <button type="button" className="nav-pill" onClick={() => openEditNode(node)}>
+                        ✏️ Edit Node
                       </button>
-                    )}
-                    <button type="button" className="btn-edit" onClick={() => openEditNode(node)}>
-                      ✏️ Edit
-                    </button>
-                    <button type="button" className="btn-delete" onClick={() => handleDeleteNode(node.id)}>
-                      🗑️ Delete
-                    </button>
-                  </div>
-                </div>
-
-                <h3 style={{ fontSize: '18px', fontWeight: 900, marginBottom: '6px' }}>{node.title}</h3>
-                <p style={{ fontSize: '14px', color: '#334155', marginBottom: '12px' }}>{node.text}</p>
-
-                {!node.isEnding && (
-                  <div style={{ background: '#f8fafc', border: '2px solid #000', borderRadius: '14px', padding: '12px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                      <strong style={{ fontSize: '12px' }}>CHOICES ({(node.choices || []).length})</strong>
-                      <button
-                        type="button"
-                        className="secondary-btn"
-                        onClick={() => {
-                          setChoiceModalNodeId(node.id)
-                          setChoiceText('')
-                          setChoiceTargetId(nodes.find((n) => n.id !== node.id)?.id || node.id)
-                        }}
-                      >
-                        + Add Choice
+                      <button type="button" className="danger-btn" onClick={() => handleDeleteNode(node.id)}>
+                        🗑️ Delete Node
                       </button>
                     </div>
-                    {(node.choices || []).map((c) => {
-                      const target = nodes.find((n) => n.id === c.targetNodeId)
-                      return (
-                        <div
-                          key={c.id}
-                          style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            background: '#fff',
-                            border: '1.5px solid #000',
-                            borderRadius: '10px',
-                            padding: '8px 12px',
-                            marginTop: '6px',
-                            fontSize: '13px',
-                            fontWeight: 700,
+                  </div>
+
+                  <div className="node-text-box">
+                    <p style={{ fontSize: '15px', lineHeight: 1.6, color: 'var(--color-carbon)', marginBottom: '8px' }}>
+                      {node.text}
+                    </p>
+                    <div style={{ color: 'var(--color-voltage-violet)', fontWeight: 700, fontSize: '13px' }}>
+                      📍 Location: {node.location || 'Not specified'}
+                    </div>
+                  </div>
+
+                  <hr style={{ border: 0, borderTop: '2px solid var(--color-carbon)', margin: '20px 0' }} />
+
+                  <div style={{ marginTop: '20px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                      <h4 style={{ color: 'var(--color-voltage-violet)', fontWeight: 800, fontSize: '15px', textTransform: 'uppercase' }}>
+                        CHOICES / OUTGOING EDGES ({(node.choices || []).length})
+                      </h4>
+                      {!node.isEnding ? (
+                        <button
+                          type="button"
+                          className="nav-pill"
+                          onClick={() => {
+                            setChoiceModalNodeId(node.id)
+                            setChoiceText('')
+                            setChoiceTargetId(nodes.find((n) => n.id !== node.id)?.id || node.id)
                           }}
                         >
-                          <span>
-                            ➜ {c.text} → <em>{target ? target.title : c.targetNodeId}</em>
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteChoice(node.id, c.id)}
-                            style={{ color: '#dc2626', fontWeight: 900, cursor: 'pointer', background: 'none', border: 'none' }}
-                          >
-                            ✕
-                          </button>
-                        </div>
+                          + Add Choice
+                        </button>
+                      ) : (
+                        <span style={{ color: 'var(--color-voltage-violet)', fontSize: '12px', fontWeight: 700 }}>
+                          Ending nodes need no outgoing choices
+                        </span>
+                      )}
+                    </div>
+
+                    {(node.choices || []).length > 0 ? (
+                      <div>
+                        {(node.choices || []).map((c) => {
+                          const target = nodes.find((n) => n.id === c.targetNodeId)
+                          return (
+                            <div key={c.id} className="choice-item-card">
+                              <div style={{ fontWeight: 700, fontSize: '14px' }}>
+                                👉 <strong>{c.text}</strong>
+                                <span style={{ fontWeight: 500, color: '#555', fontSize: '13px' }}>
+                                  {' '}
+                                  → {target ? target.title : c.targetNodeId}
+                                </span>
+                              </div>
+                              <div style={{ display: 'flex', gap: '8px' }}>
+                                <button type="button" className="danger-btn" onClick={() => handleDeleteChoice(node.id, c.id)}>
+                                  🗑️ Delete
+                                </button>
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    ) : (
+                      !node.isEnding && (
+                        <p style={{ fontStyle: 'italic', color: '#666', marginTop: '10px', fontSize: '14px' }}>
+                          No choices added yet.
+                        </p>
                       )
-                    })}
+                    )}
                   </div>
-                )}
-              </div>
-            )
-          })}
+                </div>
+              )
+            })
+          )}
         </div>
-      )}
+      </main>
 
-      {/* Node Modal */}
+      {/* Node Modal matching add_stories.html */}
       {nodeModalOpen && (
-        <div
-          onClick={() => setNodeModalOpen(false)}
-          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px', zIndex: 50 }}
-        >
-          <form
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={handleSaveNode}
-            style={{ background: '#fff', border: '4px solid #000', borderRadius: '24px', padding: '24px', maxWidth: '520px', width: '100%', boxShadow: '8px 8px 0px #000' }}
-          >
-            <h3 style={{ fontSize: '20px', fontWeight: 900, marginBottom: '14px' }}>
-              {editingNodeId ? '✏️ Edit Scene Node' : '➕ Add Scene Node'}
-            </h3>
-
-            <div style={{ display: 'grid', gap: '12px' }}>
-              <input
-                type="text"
-                placeholder="Scene Title"
-                value={nodeTitle}
-                onChange={(e) => setNodeTitle(e.target.value)}
-                required
-                style={{ padding: '10px', border: '2px solid #000', borderRadius: '10px', fontWeight: 600 }}
-              />
-              <input
-                type="text"
-                placeholder="Location (e.g. Whispering Forest)"
-                value={nodeLocation}
-                onChange={(e) => setNodeLocation(e.target.value)}
-                style={{ padding: '10px', border: '2px solid #000', borderRadius: '10px', fontWeight: 600 }}
-              />
-              <textarea
-                rows={4}
-                placeholder="Scene narrative description..."
-                value={nodeText}
-                onChange={(e) => setNodeText(e.target.value)}
-                required
-                style={{ padding: '10px', border: '2px solid #000', borderRadius: '10px', fontWeight: 600 }}
-              />
-
-              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 800, fontSize: '13px' }}>
+        <div className="modal" onClick={() => setNodeModalOpen(false)}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 style={{ fontSize: '24px' }}>{editingNodeId ? 'EDIT SCENE NODE' : 'ADD SCENE NODE'}</h3>
+              <button type="button" onClick={() => setNodeModalOpen(false)} className="close-btn">
+                &times;
+              </button>
+            </div>
+            <form onSubmit={handleSaveNode}>
+              <div className="form-group">
+                <label htmlFor="nodeTitleInput">Scene Title *</label>
                 <input
-                  type="checkbox"
-                  checked={nodeIsEnding}
-                  onChange={(e) => setNodeIsEnding(e.target.checked)}
+                  id="nodeTitleInput"
+                  type="text"
+                  placeholder="e.g. The Dark Forest"
+                  value={nodeTitle}
+                  onChange={(e) => setNodeTitle(e.target.value)}
+                  required
                 />
-                Mark as Terminal Ending Node
-              </label>
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="nodeTextInput">Scene Text / Narrative *</label>
+                <textarea
+                  id="nodeTextInput"
+                  rows={5}
+                  placeholder="Describe what happens in this scene..."
+                  value={nodeText}
+                  onChange={(e) => setNodeText(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="nodeLocationInput">Location Name</label>
+                <input
+                  id="nodeLocationInput"
+                  type="text"
+                  placeholder="e.g. Whispering Woods"
+                  value={nodeLocation}
+                  onChange={(e) => setNodeLocation(e.target.value)}
+                />
+              </div>
+
+              <div className="form-group checkbox-group" style={{ marginTop: '12px' }}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={nodeIsEnding}
+                    onChange={(e) => setNodeIsEnding(e.target.checked)}
+                  />
+                  <strong>THIS NODE IS A STORY ENDING</strong>
+                </label>
+              </div>
 
               {nodeIsEnding && (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                <div className="form-group">
+                  <label htmlFor="endingTypeSelect">Ending Classification</label>
                   <select
+                    id="endingTypeSelect"
                     value={nodeEndingType}
                     onChange={(e) => setNodeEndingType(e.target.value)}
-                    style={{ padding: '8px', border: '2px solid #000', borderRadius: '10px', fontWeight: 700 }}
+                    style={{ marginBottom: '12px' }}
                   >
-                    <option value="good">Good Ending</option>
-                    <option value="neutral">Neutral Ending</option>
-                    <option value="bad">Bad Ending</option>
-                    <option value="secret">Secret Ending</option>
+                    <option value="good">Good Ending 🏆</option>
+                    <option value="bad">Bad Ending 💀</option>
+                    <option value="neutral">Neutral Ending ⚖️</option>
+                    <option value="tragic">Tragic Ending 😢</option>
+                    <option value="secret">Secret / True Ending ✨</option>
                   </select>
+
+                  <label htmlFor="endingTeaserInput">Locked Ending Clue / Teaser</label>
                   <input
+                    id="endingTeaserInput"
                     type="text"
-                    placeholder="Ending Teaser"
+                    placeholder="e.g. Make a bolder choice at Scene 2 to unlock this fate..."
                     value={nodeEndingTeaser}
                     onChange={(e) => setNodeEndingTeaser(e.target.value)}
-                    style={{ padding: '8px', border: '2px solid #000', borderRadius: '10px', fontWeight: 600 }}
                   />
                 </div>
               )}
 
-              <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
-                <button type="submit" className="primary-btn">
-                  💾 Save Scene
-                </button>
+              <div className="form-actions">
                 <button type="button" className="secondary-btn" onClick={() => setNodeModalOpen(false)}>
                   Cancel
                 </button>
+                <button type="submit" className="primary-btn">
+                  Save Node
+                </button>
               </div>
-            </div>
-          </form>
+            </form>
+          </div>
         </div>
       )}
 
-      {/* Choice Modal */}
+      {/* Choice Modal matching add_stories.html */}
       {choiceModalNodeId && (
-        <div
-          onClick={() => setChoiceModalNodeId(null)}
-          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px', zIndex: 50 }}
-        >
-          <form
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={handleAddChoice}
-            style={{ background: '#fff', border: '4px solid #000', borderRadius: '24px', padding: '24px', maxWidth: '460px', width: '100%', boxShadow: '8px 8px 0px #000' }}
-          >
-            <h3 style={{ fontSize: '18px', fontWeight: 900, marginBottom: '12px' }}>🔀 Add Branching Choice</h3>
-            <div style={{ display: 'grid', gap: '12px' }}>
-              <input
-                type="text"
-                placeholder="Choice button label..."
-                value={choiceText}
-                onChange={(e) => setChoiceText(e.target.value)}
-                required
-                style={{ padding: '10px', border: '2px solid #000', borderRadius: '10px', fontWeight: 600 }}
-              />
-              <select
-                value={choiceTargetId}
-                onChange={(e) => setChoiceTargetId(e.target.value)}
-                required
-                style={{ padding: '10px', border: '2px solid #000', borderRadius: '10px', fontWeight: 700 }}
-              >
-                <option value="">Select destination scene...</option>
-                {nodes.map((n) => (
-                  <option key={n.id} value={n.id}>
-                    {n.title} ({n.location})
-                  </option>
-                ))}
-              </select>
-              <div style={{ display: 'flex', gap: '10px' }}>
-                <button type="submit" className="primary-btn">
-                  Add Choice
-                </button>
+        <div className="modal" onClick={() => setChoiceModalNodeId(null)}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>ADD CHOICE</h3>
+              <button type="button" className="close-btn" onClick={() => setChoiceModalNodeId(null)}>
+                &times;
+              </button>
+            </div>
+            <form onSubmit={handleAddChoice}>
+              <div className="form-group">
+                <label htmlFor="choiceTextInput">CHOICE TEXT</label>
+                <input
+                  id="choiceTextInput"
+                  type="text"
+                  placeholder="e.g. Enter the forest"
+                  value={choiceText}
+                  onChange={(e) => setChoiceText(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="targetNodeSelect">TARGET NODE</label>
+                <select
+                  id="targetNodeSelect"
+                  value={choiceTargetId}
+                  onChange={(e) => setChoiceTargetId(e.target.value)}
+                  required
+                >
+                  <option value="">Select Target Node</option>
+                  {nodes.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.title} ({n.location || 'Scene'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="form-actions">
                 <button type="button" className="secondary-btn" onClick={() => setChoiceModalNodeId(null)}>
                   Cancel
                 </button>
+                <button type="submit" className="primary-btn">
+                  Save Choice
+                </button>
               </div>
-            </div>
-          </form>
+            </form>
+          </div>
         </div>
       )}
-    </div>
+
+      </div>
+      <footer>Dynamic Story Engine &bull; Admin Portal &bull; Slush Theme</footer>
+    </>
   )
 }
 

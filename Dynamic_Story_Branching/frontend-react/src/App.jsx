@@ -1,6 +1,7 @@
 import React from 'react'
-import { Route, Routes } from 'react-router-dom'
+import { Route, Routes, useLocation } from 'react-router-dom'
 import Navbar from './components/Navbar'
+import RouteStyles from './components/RouteStyles'
 import ProtectedRoute from './components/ProtectedRoute'
 import LandingPage from './pages/LandingPage'
 import StatusPage from './pages/StatusPage'
@@ -15,9 +16,13 @@ import PreviewPage from './pages/PreviewPage'
 import NotFoundPage from './pages/NotFoundPage'
 
 const App = () => {
+  const { pathname } = useLocation()
+  const hideNavbar = pathname === '/login' || pathname === '/signup'
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <Navbar />
+    <>
+      <RouteStyles />
+      {!hideNavbar && <Navbar />}
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/status" element={<StatusPage />} />
@@ -72,6 +77,14 @@ const App = () => {
           }
         />
         <Route
+          path="/admin/preview"
+          element={
+            <ProtectedRoute requiredRole="Admin">
+              <PreviewPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/admin/preview/:storyId"
           element={
             <ProtectedRoute requiredRole="Admin">
@@ -81,7 +94,7 @@ const App = () => {
         />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
-    </div>
+    </>
   )
 }
 
