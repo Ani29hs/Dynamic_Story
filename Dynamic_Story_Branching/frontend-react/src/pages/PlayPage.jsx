@@ -4,6 +4,8 @@ import axiosClient from '../api/axiosClient'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { cleanSpeechText, recordDailyStoryRead } from '../utils/storyHelpers'
+import '../styles/legacy/reader.css'
+import '../styles/legacy/components21st.css'
 
 const RETREAT_COST = 20
 const ENDING_XP_REWARD = 20

@@ -4,6 +4,8 @@ import SkylineCanvas from '../components/SkylineCanvas'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { getLocalDateStr } from '../utils/storyHelpers'
+import '../styles/legacy/reader.css'
+import '../styles/legacy/profile.css'
 
 const AVATAR_PRESETS = ['🧙‍♂️', '🥷', '🕵️', '🚀', '🐉', '🤖', '🦊', '👑', '⚔️', '⚡', '🧟', '🔮', '🐺', '🎭', '🌌', '🦄']
 const PERSONA_PRESETS = [

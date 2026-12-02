@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import axiosClient from '../api/axiosClient'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
+import '../styles/legacy/reviewsComments.css'
 
 const ReviewsComments = ({ storyId }) => {
   const { user } = useAuth()

@@ -1,11 +1,13 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import '../styles/legacy/login.css'
 
 const LoginPage = () => {
   const { login, user, token } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
+  const lottieRef = useRef(null)
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -19,6 +21,19 @@ const LoginPage = () => {
       navigate(user.role === 'Admin' ? '/admin' : '/stories', { replace: true })
     }
   }, [token, user, navigate])
+
+  useEffect(() => {
+    if (lottieRef.current && window.lottie) {
+      const anim = window.lottie.loadAnimation({
+        container: lottieRef.current,
+        renderer: 'svg',
+        loop: true,
+        autoplay: true,
+        path: '/lottie/Welcome.json',
+      })
+      return () => anim.destroy()
+    }
+  }, [])
 
   useEffect(() => {
     const registered = searchParams.get('registered') === 'true'
@@ -43,13 +58,11 @@ const LoginPage = () => {
       setError('Please enter your email address to log in.')
       return
     }
-
     const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
     if (!emailPattern.test(trimmedEmail)) {
       setError('Please enter a valid email address (e.g. name@example.com).')
       return
     }
-
     if (!password) {
       setError('Please enter your account password to continue.')
       return
@@ -68,92 +81,88 @@ const LoginPage = () => {
   }
 
   return (
-    <main className="min-h-[85vh] flex items-center justify-center px-4 py-12 bg-amber-50">
-      <div className="w-full max-w-md bg-white border-4 border-black rounded-3xl p-8 shadow-[8px_8px_0px_#000]">
-        <div className="mb-6">
-          <span className="inline-block bg-yellow-300 border-2 border-black rounded-full px-3 py-1 text-xs font-black uppercase">
-            Reader & Admin Portal
-          </span>
-          <h1 className="text-3xl font-black text-black mt-3">Welcome Back</h1>
-          <p className="text-sm font-semibold text-slate-600 mt-1">
-            Sign in to continue your branching adventures.
-          </p>
+    <div className="login-wrapper">
+      <div className="login-card">
+        <div className="lottie-panel">
+          <div id="lottieContainer" ref={lottieRef} />
+          <div className="lottie-caption">
+            <h3>WELCOME BACK!</h3>
+            <p>Step into your next branching adventure.</p>
+          </div>
         </div>
 
-        {successMsg && (
-          <div className="mb-4 p-3 bg-emerald-100 border-2 border-black rounded-xl text-sm font-bold text-emerald-900">
-            🎉 {successMsg}
-          </div>
-        )}
+        <div className="form-panel">
+          <h2 className="login-title">🔐 LOGIN</h2>
 
-        {error && (
-          <div className="mb-4 p-3 bg-red-100 border-2 border-black rounded-xl text-sm font-bold text-red-900">
-            ⚠️ {error}
-          </div>
-        )}
+          {successMsg && (
+            <div className="auth-success-banner">
+              <span className="banner-icon">🎉</span>
+              <span className="banner-text">{successMsg}</span>
+            </div>
+          )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="login-email" className="block text-xs font-black uppercase text-slate-700 mb-1">
-              Email Address
-            </label>
-            <input
-              id="login-email"
-              type="email"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value)
-                if (error) setError('')
-              }}
-              placeholder="you@example.com"
-              className="w-full px-4 py-3 border-2 border-black rounded-xl font-semibold focus:outline-none focus:ring-2 focus:ring-yellow-400"
-            />
-          </div>
+          {error && (
+            <div className="auth-error-banner">
+              <span className="banner-icon">⚠️</span>
+              <span className="banner-text">{error}</span>
+            </div>
+          )}
 
-          <div>
-            <label htmlFor="login-password" className="block text-xs font-black uppercase text-slate-700 mb-1">
-              Password
-            </label>
-            <div className="relative">
+          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div className="form-group">
+              <label htmlFor="email">Email</label>
               <input
-                id="login-password"
-                type={showPassword ? 'text' : 'password'}
-                value={password}
+                type="email"
+                id="email"
+                value={email}
                 onChange={(e) => {
-                  setPassword(e.target.value)
+                  setEmail(e.target.value)
                   if (error) setError('')
                 }}
-                placeholder="Enter your password"
-                className="w-full px-4 py-3 pr-12 border-2 border-black rounded-xl font-semibold focus:outline-none focus:ring-2 focus:ring-yellow-400"
+                placeholder="Enter your email"
+                required
               />
-              <button
-                type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label="Toggle password visibility"
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-lg cursor-pointer"
-              >
-                {showPassword ? '🙈' : '👁️'}
-              </button>
             </div>
-          </div>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full py-3 bg-yellow-300 hover:bg-yellow-400 disabled:opacity-60 border-2 border-black rounded-xl font-black text-black shadow-[4px_4px_0px_#000] transition cursor-pointer"
-          >
-            {submitting ? 'SIGNING IN...' : 'SIGN IN →'}
-          </button>
-        </form>
+            <div className="form-group">
+              <label htmlFor="password">Password</label>
+              <div className="password-container">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  id="password"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value)
+                    if (error) setError('')
+                  }}
+                  placeholder="Enter your password"
+                  required
+                />
+                <button
+                  type="button"
+                  className="eye-toggle"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label="Toggle password visibility"
+                >
+                  <span>{showPassword ? '🙈' : '👁️'}</span>
+                </button>
+              </div>
+            </div>
 
-        <p className="mt-6 text-center text-sm font-bold text-slate-700">
-          New to Story Engine?{' '}
-          <Link to="/signup" className="text-indigo-700 underline font-black">
-            Create an Account
-          </Link>
-        </p>
+            <input
+              type="submit"
+              disabled={submitting}
+              value={submitting ? 'SIGNING IN...' : 'LOG IN →'}
+              style={{ marginTop: '8px' }}
+            />
+
+            <Link to="/signup" className="register-redirect-btn">
+              New User? Register Here
+            </Link>
+          </form>
+        </div>
       </div>
-    </main>
+    </div>
   )
 }
 

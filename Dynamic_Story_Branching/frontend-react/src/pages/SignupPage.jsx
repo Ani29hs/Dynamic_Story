@@ -1,10 +1,12 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import '../styles/legacy/signup.css'
 
 const SignupPage = () => {
   const { register } = useAuth()
   const navigate = useNavigate()
+  const lottieRef = useRef(null)
 
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -14,6 +16,19 @@ const SignupPage = () => {
   const [showConfirm, setShowConfirm] = useState(false)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+
+  useEffect(() => {
+    if (lottieRef.current && window.lottie) {
+      const anim = window.lottie.loadAnimation({
+        container: lottieRef.current,
+        renderer: 'svg',
+        loop: true,
+        autoplay: true,
+        path: '/lottie/Login.json',
+      })
+      return () => anim.destroy()
+    }
+  }, [])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -26,7 +41,6 @@ const SignupPage = () => {
       setError('Please enter your full or display name.')
       return
     }
-
     if (!trimmedEmail) {
       setError('Please provide a valid email address.')
       return
@@ -72,130 +86,124 @@ const SignupPage = () => {
   }
 
   return (
-    <main className="min-h-[85vh] flex items-center justify-center px-4 py-12 bg-emerald-50">
-      <div className="w-full max-w-md bg-white border-4 border-black rounded-3xl p-8 shadow-[8px_8px_0px_#000]">
-        <div className="mb-6">
-          <span className="inline-block bg-emerald-300 border-2 border-black rounded-full px-3 py-1 text-xs font-black uppercase">
-            Join Story Engine
-          </span>
-          <h1 className="text-3xl font-black text-black mt-3">Create Reader Account</h1>
-          <p className="text-sm font-semibold text-slate-600 mt-1">
-            Start with 100 XP and unlock interactive story endings.
-          </p>
+    <div className="signup-wrapper">
+      <div className="signup-card">
+        <div className="lottie-panel">
+          <div id="lottieContainer" ref={lottieRef} />
+          <div className="lottie-caption">
+            <h3>JOIN THE ADVENTURE!</h3>
+            <p>Create your account and start your story journey.</p>
+          </div>
         </div>
 
-        {error && (
-          <div className="mb-4 p-3 bg-red-100 border-2 border-black rounded-xl text-sm font-bold text-red-900">
-            ⚠️ {error}
-          </div>
-        )}
+        <div className="form-panel">
+          <h2 className="signup-title">📝 REGISTER</h2>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="signup-name" className="block text-xs font-black uppercase text-slate-700 mb-1">
-              Display Name
-            </label>
-            <input
-              id="signup-name"
-              type="text"
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value)
-                if (error) setError('')
-              }}
-              placeholder="Your Reader Name"
-              className="w-full px-4 py-3 border-2 border-black rounded-xl font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-400"
-            />
-          </div>
+          {error && (
+            <div className="auth-error-banner">
+              <span className="banner-icon">⚠️</span>
+              <span className="banner-text">{error}</span>
+            </div>
+          )}
 
-          <div>
-            <label htmlFor="signup-email" className="block text-xs font-black uppercase text-slate-700 mb-1">
-              Email Address
-            </label>
-            <input
-              id="signup-email"
-              type="email"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value)
-                if (error) setError('')
-              }}
-              placeholder="you@example.com"
-              className="w-full px-4 py-3 border-2 border-black rounded-xl font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-400"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="signup-password" className="block text-xs font-black uppercase text-slate-700 mb-1">
-              Password
-            </label>
-            <div className="relative">
+          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div className="form-group">
+              <label htmlFor="name">Name</label>
               <input
-                id="signup-password"
-                type={showPassword ? 'text' : 'password'}
-                value={password}
+                type="text"
+                id="name"
+                value={name}
                 onChange={(e) => {
-                  setPassword(e.target.value)
+                  setName(e.target.value)
                   if (error) setError('')
                 }}
-                placeholder="Min 8 chars, letter, number & symbol"
-                className="w-full px-4 py-3 pr-12 border-2 border-black rounded-xl font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                placeholder="Enter your name"
+                required
               />
-              <button
-                type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label="Toggle password visibility"
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-lg cursor-pointer"
-              >
-                {showPassword ? '🙈' : '👁️'}
-              </button>
             </div>
-          </div>
 
-          <div>
-            <label htmlFor="signup-confirm" className="block text-xs font-black uppercase text-slate-700 mb-1">
-              Confirm Password
-            </label>
-            <div className="relative">
+            <div className="form-group">
+              <label htmlFor="email">Email</label>
               <input
-                id="signup-confirm"
-                type={showConfirm ? 'text' : 'password'}
-                value={confirmPassword}
+                type="email"
+                id="email"
+                value={email}
                 onChange={(e) => {
-                  setConfirmPassword(e.target.value)
+                  setEmail(e.target.value)
                   if (error) setError('')
                 }}
-                placeholder="Re-enter your password"
-                className="w-full px-4 py-3 pr-12 border-2 border-black rounded-xl font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                placeholder="Enter your email"
+                required
               />
-              <button
-                type="button"
-                onClick={() => setShowConfirm((prev) => !prev)}
-                aria-label="Toggle confirm password visibility"
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-lg cursor-pointer"
-              >
-                {showConfirm ? '🙈' : '👁️'}
-              </button>
             </div>
-          </div>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full py-3 bg-emerald-300 hover:bg-emerald-400 disabled:opacity-60 border-2 border-black rounded-xl font-black text-black shadow-[4px_4px_0px_#000] transition cursor-pointer"
-          >
-            {submitting ? 'REGISTERING...' : 'CREATE ACCOUNT →'}
-          </button>
-        </form>
+            <div className="form-group">
+              <label htmlFor="password">Create Password</label>
+              <div className="password-container">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  id="password"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value)
+                    if (error) setError('')
+                  }}
+                  placeholder="Min 8 chars (e.g. Pass@123)"
+                  required
+                />
+                <button
+                  type="button"
+                  className="eye-toggle"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label="Toggle password visibility"
+                >
+                  <span>{showPassword ? '🙈' : '👁️'}</span>
+                </button>
+              </div>
+              <p style={{ fontSize: '11.5px', fontWeight: 700, color: '#64748b', marginTop: '6px', marginBottom: 0 }}>
+                🔒 Min 8 chars with letters, numbers &amp; special character
+              </p>
+            </div>
 
-        <p className="mt-6 text-center text-sm font-bold text-slate-700">
-          Already have an account?{' '}
-          <Link to="/login" className="text-indigo-700 underline font-black">
-            Sign In
-          </Link>
-        </p>
+            <div className="form-group">
+              <label htmlFor="cpassword">Confirm Password</label>
+              <div className="password-container">
+                <input
+                  type={showConfirm ? 'text' : 'password'}
+                  id="cpassword"
+                  value={confirmPassword}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value)
+                    if (error) setError('')
+                  }}
+                  placeholder="Confirm password"
+                  required
+                />
+                <button
+                  type="button"
+                  className="eye-toggle"
+                  onClick={() => setShowConfirm((prev) => !prev)}
+                  aria-label="Toggle confirm password visibility"
+                >
+                  <span>{showConfirm ? '🙈' : '👁️'}</span>
+                </button>
+              </div>
+            </div>
+
+            <input
+              type="submit"
+              disabled={submitting}
+              value={submitting ? 'REGISTERING...' : 'REGISTER →'}
+              style={{ marginTop: '6px' }}
+            />
+
+            <Link to="/login" className="login-redirect-btn">
+              Already registered? Login here
+            </Link>
+          </form>
+        </div>
       </div>
-    </main>
+    </div>
   )
 }
 

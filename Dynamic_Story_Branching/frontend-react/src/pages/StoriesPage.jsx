@@ -5,6 +5,8 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { calculateRatingStats } from '../utils/storyHelpers'
 import ReviewsComments from '../components/ReviewsComments'
+import '../styles/legacy/reader.css'
+import '../styles/legacy/components21st.css'
 
 const GENRE_OPTIONS = ['All', 'Fantasy', 'Sci-Fi', 'Mystery', 'Horror', 'Adventure', 'Romance', 'Thriller']
 
