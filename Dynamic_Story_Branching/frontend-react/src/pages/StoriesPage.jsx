@@ -20,21 +20,16 @@ const StoriesPage = () => {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  // Search & Filter
   const [search, setSearch] = useState('')
   const [genreFilter, setGenreFilter] = useState('All')
-
-  // Story Detail Modal
   const [selectedStory, setSelectedStory] = useState(null)
 
-  // Pitch Submission Form
   const [pitchTitle, setPitchTitle] = useState('')
   const [pitchGenre, setPitchGenre] = useState('Fantasy')
   const [pitchDesc, setPitchDesc] = useState('')
   const [pitchSubmitting, setPitchSubmitting] = useState(false)
   const [pitchError, setPitchError] = useState('')
 
-  // My Pitches
   const [myPitches, setMyPitches] = useState([])
   const [pitchesLoading, setPitchesLoading] = useState(false)
 
@@ -95,7 +90,6 @@ const StoriesPage = () => {
       setPitchError('Please fill in all fields before submitting.')
       return
     }
-
     if (wordCount < 30) {
       setPitchError(
         `Your pitch description must be at least 30 words long! (Currently ${wordCount}/30 words — add ${30 - wordCount} more words).`
@@ -148,30 +142,28 @@ const StoriesPage = () => {
   const unlockedEndingsMap = user?.unlockedEndings || {}
 
   return (
-    <div className="min-h-screen bg-amber-50 pb-16">
-      {/* Marquee */}
-      <div className="w-full bg-black text-yellow-300 py-2 px-4 text-xs font-black tracking-widest uppercase text-center">
-        ⚡ INTERACTIVE STORY LIBRARY &bull; CHOOSE YOUR DESTINY &bull; TRAVERSE BRANCHING PATHS &bull; UNLOCK ENDINGS
+    <div>
+      <div className="marquee-strip">
+        <div className="marquee-content">
+          ⚡ INTERACTIVE STORY LIBRARY &bull; CHOOSE YOUR DESTINY &bull; TRAVERSE BRANCHING PATHS &bull; UNLOCK ENDINGS &bull;&nbsp;
+          ⚡ INTERACTIVE STORY LIBRARY &bull; CHOOSE YOUR DESTINY &bull; TRAVERSE BRANCHING PATHS &bull; UNLOCK ENDINGS &bull;&nbsp;
+        </div>
       </div>
 
-      <main className="max-w-6xl mx-auto px-4 md:px-6 pt-8">
-        {/* View Tabs */}
-        <div className="flex flex-wrap items-center gap-3 mb-8">
+      <main className="reader-container">
+        {/* View Toggle Tabs */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', marginBottom: '26px', alignItems: 'center' }}>
           {[
-            { id: 'library', label: '📚 Story Library', activeBg: 'bg-yellow-300' },
-            { id: 'pitch', label: '✍️ Submit a Pitch', activeBg: 'bg-emerald-300' },
-            { id: 'mypitches', label: '📋 My Pitches', activeBg: 'bg-sky-300' },
-            { id: 'gallery', label: '🏆 Endings Trophy Room', activeBg: 'bg-purple-300' },
+            { id: 'library', label: '📚 Story Library' },
+            { id: 'pitch', label: '✍️ Submit a Pitch' },
+            { id: 'mypitches', label: '📋 My Pitches' },
+            { id: 'gallery', label: '🏆 Endings Trophy Room' },
           ].map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`px-5 py-2.5 rounded-full border-2 border-black font-black text-sm cursor-pointer transition ${
-                activeTab === tab.id
-                  ? `${tab.activeBg} shadow-[3px_3px_0px_#000]`
-                  : 'bg-white hover:bg-slate-100'
-              }`}
+              className={`tab-pill ${activeTab === tab.id ? 'tab-active' : ''}`}
             >
               {tab.label}
             </button>
@@ -181,19 +173,45 @@ const StoriesPage = () => {
         {/* TAB 1: STORY LIBRARY */}
         {activeTab === 'library' && (
           <section>
-            {/* Search & Genre Controls */}
-            <div className="bg-white border-3 border-black rounded-2xl p-4 mb-8 shadow-[4px_4px_0px_#000] flex flex-col md:flex-row gap-3">
+            <div
+              className="controls-bar"
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '12px',
+                marginBottom: '26px',
+                background: '#fff',
+                border: '3px solid #000',
+                borderRadius: '18px',
+                padding: '14px',
+                boxShadow: '5px 5px 0 #000',
+              }}
+            >
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="🔍 Search stories by title or author..."
-                className="flex-1 px-4 py-2.5 border-2 border-black rounded-xl font-semibold focus:outline-none focus:ring-2 focus:ring-yellow-400"
+                style={{
+                  flex: 1,
+                  minWidth: '220px',
+                  padding: '10px 14px',
+                  border: '2px solid #000',
+                  borderRadius: '12px',
+                  fontWeight: 700,
+                }}
               />
               <select
                 value={genreFilter}
                 onChange={(e) => setGenreFilter(e.target.value)}
-                className="px-4 py-2.5 border-2 border-black rounded-xl font-black bg-yellow-100 focus:outline-none cursor-pointer"
+                style={{
+                  padding: '10px 16px',
+                  border: '2px solid #000',
+                  borderRadius: '12px',
+                  fontWeight: 800,
+                  background: '#ffd731',
+                  cursor: 'pointer',
+                }}
               >
                 {GENRE_OPTIONS.map((g) => (
                   <option key={g} value={g}>
@@ -203,34 +221,26 @@ const StoriesPage = () => {
               </select>
             </div>
 
-            {loading && (
-              <div className="p-10 bg-white border-3 border-black rounded-3xl text-center font-black">
-                Loading published stories from MongoDB Atlas...
-              </div>
-            )}
+            {loading && <p style={{ fontWeight: 800 }}>Loading published stories...</p>}
 
             {!loading && error && (
-              <div className="p-8 bg-red-100 border-3 border-black rounded-3xl text-center">
-                <p className="font-black text-red-900 mb-3">⚠️ {error}</p>
-                <button
-                  type="button"
-                  onClick={fetchStories}
-                  className="px-5 py-2 bg-white border-2 border-black rounded-xl font-black cursor-pointer"
-                >
+              <div style={{ background: '#fee2e2', border: '3px solid #000', borderRadius: '20px', padding: '24px', textAlign: 'center' }}>
+                <p style={{ fontWeight: 800, marginBottom: '12px' }}>⚠️ {error}</p>
+                <button type="button" className="primary-btn" onClick={fetchStories}>
                   🔄 Retry
                 </button>
               </div>
             )}
 
             {!loading && !error && filteredStories.length === 0 && (
-              <div className="p-12 bg-white border-3 border-dashed border-black rounded-3xl text-center">
-                <h2 className="text-2xl font-black mb-2">NO MATCHING STORIES</h2>
-                <p className="font-semibold text-slate-600">Try clearing your search or choosing another genre.</p>
+              <div style={{ border: '3px dashed #000', borderRadius: '24px', padding: '48px', textAlign: 'center', background: '#fff' }}>
+                <h2 style={{ fontFamily: 'var(--font-display)' }}>NO MATCHING STORIES</h2>
+                <p style={{ fontWeight: 700, color: '#555' }}>Try clearing your search or choosing another genre.</p>
               </div>
             )}
 
             {!loading && !error && filteredStories.length > 0 && (
-              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              <div className="stories-grid">
                 {filteredStories.map((story) => {
                   const ratingStats = calculateRatingStats(story)
                   const nodes = Array.isArray(story.nodes) ? story.nodes : []
@@ -240,51 +250,57 @@ const StoriesPage = () => {
                     : 0
 
                   return (
-                    <div
-                      key={story.id}
-                      className="bg-white border-3 border-black rounded-3xl overflow-hidden shadow-[6px_6px_0px_#000] flex flex-col justify-between"
-                    >
-                      <div>
-                        <div className="relative h-48 bg-slate-200 border-b-3 border-black">
-                          {story.imageURL ? (
-                            <img
-                              src={story.imageURL}
-                              alt={story.title}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center text-4xl">📖</div>
-                          )}
-                          <span className="absolute top-3 left-3 bg-yellow-300 border-2 border-black rounded-full px-3 py-1 text-[11px] font-black uppercase">
-                            {story.genre || 'Adventure'}
+                    <div key={story.id} className="story-card">
+                      <div className="story-card-image">
+                        <img
+                          src={
+                            story.imageURL ||
+                            story.coverImage ||
+                            'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=800&q=80'
+                          }
+                          alt={story.title}
+                        />
+                      </div>
+
+                      <div className="story-card-content">
+                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px', alignItems: 'center' }}>
+                          <span className="badge-genre">{(story.genre || 'Adventure').toUpperCase()}</span>
+                          <span
+                            style={{
+                              background: '#ffde59',
+                              border: '2px solid #000',
+                              borderRadius: '100px',
+                              padding: '2px 10px',
+                              fontSize: '12px',
+                              fontWeight: 800,
+                            }}
+                          >
+                            {ratingStats.display}
                           </span>
                         </div>
-
-                        <div className="p-5">
-                          <h3 className="text-xl font-black text-black mb-1">{story.title}</h3>
-                          <p className="text-xs font-bold text-slate-500 mb-3">
-                            by {story.author || 'Anonymous'}
-                          </p>
-                          <p className="text-sm font-medium text-slate-700 line-clamp-3 mb-4">
-                            {story.description || 'Embark on an interactive branching journey.'}
-                          </p>
+                        <h3>{story.title}</h3>
+                        <div className="author-tag" style={{ marginBottom: '8px' }}>
+                          BY {(story.author || 'ANONYMOUS').toUpperCase()}
+                        </div>
+                        <p className="story-description">
+                          {(story.description || '').slice(0, 120)}
+                          {(story.description || '').length > 120 ? '...' : ''}
+                        </p>
+                        <div className="stat-lockup-box">
+                          <span>
+                            <strong>{nodes.length}</strong> SCENES &bull; <strong>{unlocked}/{totalEndings}</strong> ENDINGS
+                          </span>
                         </div>
                       </div>
 
-                      <div className="px-5 pb-5">
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-black text-slate-700 mb-4">
-                          <span>{ratingStats.display}</span>
-                          <span>🧩 {nodes.length} Scenes</span>
-                          <span>
-                            🏆 {unlocked}/{totalEndings} Endings
-                          </span>
-                        </div>
+                      <div className="story-actions">
                         <button
                           type="button"
+                          className="primary-btn"
+                          style={{ width: '100%' }}
                           onClick={() => setSelectedStory(story)}
-                          className="w-full py-2.5 bg-yellow-300 hover:bg-yellow-400 border-2 border-black rounded-xl font-black text-sm shadow-[3px_3px_0px_#000] transition cursor-pointer"
                         >
-                          VIEW DETAILS & READ →
+                          VIEW DETAILS &amp; READ →
                         </button>
                       </div>
                     </div>
@@ -297,39 +313,39 @@ const StoriesPage = () => {
 
         {/* TAB 2: SUBMIT PITCH */}
         {activeTab === 'pitch' && (
-          <section className="max-w-2xl mx-auto bg-white border-4 border-black rounded-3xl p-8 shadow-[8px_8px_0px_#000]">
-            <span className="inline-block bg-emerald-300 border-2 border-black rounded-full px-3 py-1 text-xs font-black uppercase mb-3">
-              +20 XP Monthly Bounty
+          <section style={{ maxWidth: '720px', margin: '0 auto', background: '#fff', border: '3px solid #000', borderRadius: '24px', padding: '32px', boxShadow: '8px 8px 0 #000' }}>
+            <span className="badge-genre" style={{ marginBottom: '12px', display: 'inline-block' }}>
+              +20 XP MONTHLY BOUNTY
             </span>
-            <h1 className="text-3xl font-black mb-2">Submit a Story Pitch</h1>
-            <p className="text-sm font-semibold text-slate-600 mb-6">
-              Propose a branching narrative concept to the admin team. Earn +20 XP once per month when submitting, plus +30 XP if approved!
+            <h1 style={{ fontSize: '28px', fontWeight: 900, marginBottom: '8px' }}>Submit a Story Pitch</h1>
+            <p style={{ fontWeight: 600, color: '#475569', marginBottom: '20px' }}>
+              Propose a branching story idea! Earn +20 XP once per month upon submission, plus +30 XP if approved.
             </p>
 
             {pitchError && (
-              <div className="mb-4 p-3 bg-red-100 border-2 border-black rounded-xl text-sm font-bold text-red-900">
+              <div style={{ background: '#fee2e2', border: '2px solid #000', borderRadius: '12px', padding: '12px', fontWeight: 700, marginBottom: '16px' }}>
                 ⚠️ {pitchError}
               </div>
             )}
 
-            <form onSubmit={handleSubmitPitch} className="space-y-4">
+            <form onSubmit={handleSubmitPitch} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <div>
-                <label className="block text-xs font-black uppercase mb-1">Story Title</label>
+                <label style={{ display: 'block', fontWeight: 800, fontSize: '12px', marginBottom: '6px' }}>STORY TITLE</label>
                 <input
                   type="text"
                   value={pitchTitle}
                   onChange={(e) => setPitchTitle(e.target.value)}
                   placeholder="e.g. Protocol Zero: Cyberpunk Heist"
-                  className="w-full px-4 py-3 border-2 border-black rounded-xl font-semibold"
+                  style={{ width: '100%', padding: '12px', border: '2px solid #000', borderRadius: '12px', fontWeight: 600 }}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-black uppercase mb-1">Genre</label>
+                <label style={{ display: 'block', fontWeight: 800, fontSize: '12px', marginBottom: '6px' }}>GENRE</label>
                 <select
                   value={pitchGenre}
                   onChange={(e) => setPitchGenre(e.target.value)}
-                  className="w-full px-4 py-3 border-2 border-black rounded-xl font-bold bg-white"
+                  style={{ width: '100%', padding: '12px', border: '2px solid #000', borderRadius: '12px', fontWeight: 700 }}
                 >
                   {GENRE_OPTIONS.filter((g) => g !== 'All').map((g) => (
                     <option key={g} value={g}>
@@ -340,13 +356,9 @@ const StoriesPage = () => {
               </div>
 
               <div>
-                <div className="flex justify-between items-center mb-1">
-                  <label className="text-xs font-black uppercase">Synopsis & Branching Concept</label>
-                  <span
-                    className={`text-xs font-black ${
-                      wordCount >= 30 ? 'text-emerald-700' : 'text-amber-700'
-                    }`}
-                  >
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+                  <label style={{ fontWeight: 800, fontSize: '12px' }}>SYNOPSIS &amp; BRANCHING CONCEPT</label>
+                  <span style={{ fontSize: '12px', fontWeight: 800, color: wordCount >= 30 ? '#059669' : '#b45309' }}>
                     {wordCount} / 30 words min
                   </span>
                 </div>
@@ -354,16 +366,12 @@ const StoriesPage = () => {
                   rows={5}
                   value={pitchDesc}
                   onChange={(e) => setPitchDesc(e.target.value)}
-                  placeholder="Describe the premise, main character choices, and possible endings (at least 30 words)..."
-                  className="w-full px-4 py-3 border-2 border-black rounded-xl font-semibold"
+                  placeholder="Describe the premise, main character choices, and endings (minimum 30 words)..."
+                  style={{ width: '100%', padding: '12px', border: '2px solid #000', borderRadius: '12px', fontWeight: 600 }}
                 />
               </div>
 
-              <button
-                type="submit"
-                disabled={pitchSubmitting}
-                className="w-full py-3 bg-emerald-300 hover:bg-emerald-400 border-2 border-black rounded-xl font-black shadow-[4px_4px_0px_#000] transition cursor-pointer"
-              >
+              <button type="submit" disabled={pitchSubmitting} className="primary-btn">
                 {pitchSubmitting ? 'SUBMITTING...' : '🚀 SUBMIT PITCH FOR REVIEW'}
               </button>
             </form>
@@ -372,63 +380,60 @@ const StoriesPage = () => {
 
         {/* TAB 3: MY PITCHES */}
         {activeTab === 'mypitches' && (
-          <section className="max-w-4xl mx-auto">
-            <h1 className="text-3xl font-black mb-6">My Submitted Pitches</h1>
+          <section style={{ maxWidth: '900px', margin: '0 auto' }}>
+            <h1 style={{ fontSize: '28px', fontWeight: 900, marginBottom: '18px' }}>My Submitted Pitches</h1>
             {pitchesLoading ? (
-              <div className="p-8 bg-white border-3 border-black rounded-2xl font-bold">
-                Loading your pitches...
-              </div>
+              <p style={{ fontWeight: 700 }}>Loading your pitches...</p>
             ) : myPitches.length === 0 ? (
-              <div className="p-10 bg-white border-3 border-dashed border-black rounded-3xl text-center">
-                <h2 className="text-xl font-black mb-2">NO PITCHES YET</h2>
-                <p className="font-semibold text-slate-600 mb-4">
+              <div style={{ border: '3px dashed #000', borderRadius: '24px', padding: '48px', textAlign: 'center', background: '#fff', boxShadow: '6px 6px 0 #000' }}>
+                <h2 style={{ fontFamily: 'var(--font-display)' }}>NO PITCHES YET</h2>
+                <p style={{ fontWeight: 700, color: '#555', marginBottom: '16px' }}>
                   You haven&apos;t submitted any story pitches yet.
                 </p>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('pitch')}
-                  className="px-5 py-2.5 bg-emerald-300 border-2 border-black rounded-xl font-black cursor-pointer"
-                >
+                <button type="button" className="primary-btn" onClick={() => setActiveTab('pitch')}>
                   ✍️ Submit Your First Pitch
                 </button>
               </div>
             ) : (
-              <div className="space-y-4">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 {myPitches.map((p) => {
-                  const statusColor =
-                    p.status === 'approved'
-                      ? 'bg-emerald-200 text-emerald-950'
-                      : p.status === 'rejected'
-                        ? 'bg-red-200 text-red-950'
-                        : 'bg-yellow-200 text-yellow-950'
-
+                  const statusBg =
+                    p.status === 'approved' ? '#dcfce7' : p.status === 'rejected' ? '#fee2e2' : '#fef3c7'
                   return (
                     <div
                       key={p.id}
-                      className="bg-white border-3 border-black rounded-2xl p-6 shadow-[4px_4px_0px_#000]"
+                      style={{
+                        background: '#fff',
+                        border: '3px solid #000',
+                        borderRadius: '20px',
+                        padding: '22px',
+                        boxShadow: '5px 5px 0 #000',
+                      }}
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                        <div className="flex items-center gap-2">
-                          <span className="bg-slate-100 border-2 border-black rounded-full px-3 py-0.5 text-xs font-black">
-                            {p.genre}
-                          </span>
-                          <span className={`${statusColor} border-2 border-black rounded-full px-3 py-0.5 text-xs font-black uppercase`}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                          <span className="badge-genre">{(p.genre || 'General').toUpperCase()}</span>
+                          <span
+                            style={{
+                              background: statusBg,
+                              border: '2px solid #000',
+                              borderRadius: '100px',
+                              padding: '2px 12px',
+                              fontSize: '12px',
+                              fontWeight: 800,
+                              textTransform: 'uppercase',
+                            }}
+                          >
                             {p.status || 'pending'}
                           </span>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleDeletePitch(p.id)}
-                          className="px-3 py-1 bg-red-100 hover:bg-red-200 border-2 border-black rounded-lg text-xs font-black cursor-pointer"
-                        >
-                          🗑️ Delete
+                        <button type="button" className="secondary-btn" onClick={() => handleDeletePitch(p.id)}>
+                          🗑️ Delete Pitch
                         </button>
                       </div>
-
-                      <h3 className="text-xl font-black mb-2">{p.title}</h3>
-                      <p className="text-sm font-medium text-slate-700 mb-3">{p.description}</p>
-
-                      <div className="p-3 bg-slate-50 border-2 border-black rounded-xl text-xs font-bold">
+                      <h3 style={{ fontSize: '20px', fontWeight: 900, marginBottom: '6px' }}>{p.title}</h3>
+                      <p style={{ fontSize: '14px', color: '#334155', marginBottom: '12px' }}>{p.description}</p>
+                      <div style={{ background: '#f8fafc', border: '2px solid #000', borderRadius: '12px', padding: '10px 14px', fontSize: '13px', fontWeight: 700 }}>
                         Admin Feedback: {p.adminComment || 'Awaiting review...'}
                       </div>
                     </div>
@@ -441,15 +446,19 @@ const StoriesPage = () => {
 
         {/* TAB 4: ENDINGS TROPHY ROOM */}
         {activeTab === 'gallery' && (
-          <section className="max-w-5xl mx-auto">
-            <div className="bg-purple-200 border-4 border-black rounded-3xl p-7 mb-8 shadow-[6px_6px_0px_#000]">
-              <h1 className="text-3xl font-black mb-1">🏆 ENDINGS TROPHY ROOM</h1>
-              <p className="font-bold text-slate-800">
-                Track all branching story fates you have unlocked across the library.
-              </p>
+          <section style={{ maxWidth: '1080px', margin: '0 auto' }}>
+            <div className="trophy-stats-banner" style={{ marginBottom: '26px' }}>
+              <div>
+                <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '34px', margin: '0 0 6px', color: '#000' }}>
+                  🏆 ENDINGS TROPHY ROOM
+                </h1>
+                <p style={{ fontWeight: 700, color: '#000', fontSize: '15px', margin: 0 }}>
+                  Discover all branching story fates, unlock secret endings, and track your achievements!
+                </p>
+              </div>
             </div>
 
-            <div className="space-y-6">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
               {stories.map((story) => {
                 const endings = (Array.isArray(story.nodes) ? story.nodes : []).filter((n) => n.isEnding)
                 if (endings.length === 0) return null
@@ -458,29 +467,38 @@ const StoriesPage = () => {
                 return (
                   <div
                     key={story.id}
-                    className="bg-white border-3 border-black rounded-3xl p-6 shadow-[5px_5px_0px_#000]"
+                    style={{
+                      background: '#fff',
+                      border: '3px solid #000',
+                      borderRadius: '24px',
+                      padding: '24px',
+                      boxShadow: '6px 6px 0 #000',
+                    }}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                      <h2 className="text-xl font-black">{story.title}</h2>
-                      <span className="bg-yellow-300 border-2 border-black rounded-full px-3 py-1 text-xs font-black">
-                        {unlockedIds.length} / {endings.length} Unlocked
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
+                      <h2 style={{ fontSize: '20px', fontWeight: 900 }}>{story.title}</h2>
+                      <span className="badge-genre">
+                        {unlockedIds.length} / {endings.length} UNLOCKED
                       </span>
                     </div>
-
-                    <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-3">
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
                       {endings.map((end) => {
                         const isUnlocked = unlockedIds.includes(end.id)
                         return (
                           <div
                             key={end.id}
-                            className={`p-4 border-2 border-black rounded-2xl ${
-                              isUnlocked ? 'bg-emerald-100' : 'bg-slate-100 opacity-70'
-                            }`}
+                            style={{
+                              padding: '14px',
+                              border: '2px solid #000',
+                              borderRadius: '16px',
+                              background: isUnlocked ? '#dcfce7' : '#f1f5f9',
+                              opacity: isUnlocked ? 1 : 0.7,
+                            }}
                           >
-                            <div className="text-xs font-black uppercase mb-1">
+                            <div style={{ fontSize: '11px', fontWeight: 900, textTransform: 'uppercase', marginBottom: '4px' }}>
                               {isUnlocked ? `✅ ${end.endingType || 'Unlocked'}` : '🔒 Locked Ending'}
                             </div>
-                            <div className="font-black text-sm">
+                            <div style={{ fontWeight: 800, fontSize: '14px' }}>
                               {isUnlocked ? end.title : 'Discover this fate in the story'}
                             </div>
                           </div>
@@ -497,55 +515,40 @@ const StoriesPage = () => {
 
       {/* STORY DETAIL MODAL */}
       {selectedStory && (
-        <div
-          onClick={() => setSelectedStory(null)}
-          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white border-4 border-black rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-[10px_10px_0px_#000]"
-          >
+        <div className="story-detail-modal-overlay" onClick={() => setSelectedStory(null)}>
+          <div className="story-detail-card" onClick={(e) => e.stopPropagation()} style={{ maxHeight: '90vh', overflowY: 'auto' }}>
             {selectedStory.imageURL && (
               <img
                 src={selectedStory.imageURL}
                 alt={selectedStory.title}
-                className="w-full h-56 object-cover border-b-4 border-black"
+                style={{ width: '100%', height: '220px', objectFit: 'cover', borderRadius: '16px', border: '2.5px solid #000', marginBottom: '16px' }}
               />
             )}
-            <div className="p-6">
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <span className="bg-yellow-300 border-2 border-black rounded-full px-3 py-0.5 text-xs font-black uppercase">
-                  {selectedStory.genre || 'Adventure'}
-                </span>
-                <span className="text-xs font-black text-slate-600">
-                  {calculateRatingStats(selectedStory).starText}
-                </span>
-              </div>
-              <h2 className="text-2xl font-black mb-1">{selectedStory.title}</h2>
-              <p className="text-xs font-bold text-slate-500 mb-4">
-                by {selectedStory.author || 'Anonymous'}
-              </p>
-              <p className="text-sm font-medium text-slate-700 mb-6">{selectedStory.description}</p>
-
-              <div className="flex flex-wrap gap-3">
-                <button
-                  type="button"
-                  onClick={() => navigate(`/play/${encodeURIComponent(selectedStory.id)}`)}
-                  className="flex-1 py-3 bg-yellow-300 hover:bg-yellow-400 border-2 border-black rounded-xl font-black shadow-[4px_4px_0px_#000] cursor-pointer"
-                >
-                  🚀 Enter Story World →
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedStory(null)}
-                  className="px-5 py-3 bg-white hover:bg-slate-100 border-2 border-black rounded-xl font-black cursor-pointer"
-                >
-                  Close
-                </button>
-              </div>
-
-              <ReviewsComments storyId={selectedStory.id} />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
+              <span className="badge-genre">{(selectedStory.genre || 'Adventure').toUpperCase()}</span>
+              <span style={{ fontWeight: 800, fontSize: '13px' }}>{calculateRatingStats(selectedStory).starText}</span>
             </div>
+            <h2 style={{ fontSize: '26px', fontWeight: 900, marginBottom: '4px' }}>{selectedStory.title}</h2>
+            <p style={{ fontSize: '13px', fontWeight: 700, color: '#64748b', marginBottom: '12px' }}>
+              by {selectedStory.author || 'Anonymous'}
+            </p>
+            <p style={{ fontSize: '14px', lineHeight: 1.6, marginBottom: '18px' }}>{selectedStory.description}</p>
+
+            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="primary-btn"
+                style={{ flex: 1 }}
+                onClick={() => navigate(`/play/${encodeURIComponent(selectedStory.id)}`)}
+              >
+                🚀 Enter Story World →
+              </button>
+              <button type="button" className="secondary-btn" onClick={() => setSelectedStory(null)}>
+                Close
+              </button>
+            </div>
+
+            <ReviewsComments storyId={selectedStory.id} />
           </div>
         </div>
       )}

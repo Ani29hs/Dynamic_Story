@@ -30,11 +30,7 @@
     --transition: all 0.15s ease-in-out;
 }
 
-* {
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
-}
+
 
 body {
     background-color: var(--color-sky-wash);

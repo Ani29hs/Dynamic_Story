@@ -9,13 +9,9 @@
     --font-ui: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
 }
 
-* {
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
-}
 
-html, body {
+
+.login-wrapper {
     width: 100%;
     min-height: 100vh;
     background-color: #f1f5f9;

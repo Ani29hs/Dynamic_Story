@@ -113,21 +113,24 @@ const FEATURED_SLIDES = [
 const TESTIMONIALS = [
   {
     quote:
-      'Time-Warp Retreat completely changed how I read interactive fiction. Making a bold choice and rewinding to explore alternate fates feels magical.',
-    name: 'Aarav Mehta',
-    designation: 'Mythic Reader • 1,420 XP',
+      'The choices genuinely feel meaningful! Replaying stories to unlock every ending is super fun. Hands down the most engaging interactive fiction experience.',
+    name: 'Alex Rivera',
+    designation: 'Avid Reader',
+    src: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=800&auto=format&fit=crop',
   },
   {
     quote:
-      'The directed graph validation guarantees zero dead ends. Every story I pitch and play connects cleanly to satisfying endings.',
-    name: 'Sofia Chen',
-    designation: 'Community Pitch Author',
+      'The Neo-brutalist Slush theme UI is gorgeous! Smooth transitions, crisp decision paths, and the DAG graph visualization keeps me hooked for hours.',
+    name: 'Sophia Chen',
+    designation: 'Story Explorer',
+    src: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?q=80&w=800&auto=format&fit=crop',
   },
   {
     quote:
-      'The 2D/3D reading activity skyline and badge unlocks keep me coming back every day like a coding streak for fiction.',
-    name: 'Liam Carter',
-    designation: 'Lore Hunter • 14-Day Streak',
+      'The time-warp retreat feature saved my playthrough! I could test daring branching choices without losing all my campaign XP progress.',
+    name: 'Marcus Vance',
+    designation: 'RPG Enthusiast',
+    src: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=80&w=800&auto=format&fit=crop',
   },
 ]
 
@@ -440,16 +443,26 @@ const LandingPage = () => {
           <p>Dive into top-rated branching fiction experiences created by our community.</p>
         </div>
 
-        <div className="pl-root">
-          <div style={{ display: 'flex', gap: '20px', overflowX: 'auto', padding: '16px 8px', justifyContent: 'center', flexWrap: 'wrap' }}>
+        <div className="pl-root" id="polaroidLineCarousel">
+          <svg className="pl-string" viewBox="0 0 1000 70" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M 0 12 Q 500 62 1000 12" fill="none" stroke="#8a7f72" strokeWidth="2.5" strokeLinecap="round" />
+          </svg>
+          <div style={{ display: 'flex', gap: '20px', overflowX: 'auto', padding: '24px 8px 16px', justifyContent: 'center', flexWrap: 'wrap', position: 'relative', zIndex: 2 }}>
             {FEATURED_SLIDES.map((s, idx) => (
               <div
                 key={s.title}
                 onClick={() => setPolaroidIdx(idx)}
                 className="pl-card"
                 data-on={polaroidIdx === idx ? '1' : '0'}
-                style={{ position: 'relative', cursor: 'pointer', width: '240px' }}
+                style={{
+                  position: 'relative',
+                  cursor: 'pointer',
+                  width: '240px',
+                  transform: `rotate(${idx % 2 === 0 ? -2.5 : 2.5}deg) ${polaroidIdx === idx ? 'translateY(-8px) scale(1.04)' : ''}`,
+                  transition: 'transform 0.25s ease',
+                }}
               >
+                <div className="pl-peg" />
                 <div className="pl-print">
                   <div className="pl-shot">
                     <img src={s.image} alt={s.title} />
@@ -491,39 +504,112 @@ const LandingPage = () => {
         </div>
       </section>
 
-      {/* Reader Reviews */}
-      <section className="reviews-section" id="reviews" style={{ padding: '60px 20px' }}>
+      {/* How It Works Section */}
+      <section className="how-section">
         <div className="section-title-wrap">
-          <h2>LOVED BY READERS</h2>
-          <p>See what interactive fiction explorers say about the Dynamic Story Engine.</p>
+          <h2>HOW IT WORKS</h2>
+          <p>Experience interactive fiction in three simple steps.</p>
         </div>
 
-        <div className="circular-testimonials-box" style={{ maxWidth: '820px', margin: '0 auto', background: '#fff', border: '3px solid #000', borderRadius: '24px', padding: '32px', boxShadow: '6px 6px 0 #000' }}>
-          <p className="circular-quote" style={{ fontSize: '18px', fontWeight: 700, marginBottom: '18px' }}>
-            &ldquo;{TESTIMONIALS[reviewIdx].quote}&rdquo;
-          </p>
-          <div className="circular-author-box">
-            <h3 className="circular-name">{TESTIMONIALS[reviewIdx].name}</h3>
-            <p className="circular-designation">{TESTIMONIALS[reviewIdx].designation}</p>
-          </div>
-          <div className="circular-controls-row" style={{ marginTop: '18px' }}>
-            <div className="circular-arrow-buttons">
-              <button
-                type="button"
-                className="circular-arrow-btn prev-btn"
-                onClick={() => setReviewIdx((prev) => (prev - 1 + TESTIMONIALS.length) % TESTIMONIALS.length)}
-                aria-label="Previous review"
-              >
-                ‹
-              </button>
-              <button
-                type="button"
-                className="circular-arrow-btn next-btn"
-                onClick={() => setReviewIdx((prev) => (prev + 1) % TESTIMONIALS.length)}
-                aria-label="Next review"
-              >
-                ›
-              </button>
+        <div style={{ maxWidth: '1140px', margin: '0 auto', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '24px' }}>
+          {[
+            { num: '01', tag: 'STEP 01', bg: '#fff', title: 'Choose a Story', desc: 'Browse through rich genres ranging from medieval fantasy to cyberpunk thrillers.', sub: 'Story Library →', icon: '📖' },
+            { num: '02', tag: 'STEP 02', bg: 'var(--color-sunburst)', title: 'Make Decisions', desc: 'At key node scenes, pick your action. Every choice branches into new paths.', sub: 'Dynamic Branching →', icon: '⚡' },
+            { num: '03', tag: 'STEP 03', bg: 'var(--color-lavender)', title: 'Unlock Endings & XP', desc: 'Reach distinct endings, earn XP points, and trace your traversal path on the final graph!', sub: 'XP & Traversal →', icon: '🏆' },
+          ].map((step) => (
+            <div key={step.num} className="step-coverflow-card" style={{ position: 'relative' }}>
+              <div className="step-card-badge-row">
+                <div className="step-number">{step.num}</div>
+                <span className="step-tag-pill" style={{ background: step.bg }}>{step.tag}</span>
+              </div>
+              <div>
+                <h3>{step.title}</h3>
+                <p>{step.desc}</p>
+              </div>
+              <div className="step-card-bottom">
+                <span className="step-subtag">{step.sub}</span>
+                <span className="step-icon-badge">{step.icon}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Reviews Section — 21st.dev Circular Testimonials */}
+      <section className="reviews-section" id="reviews">
+        <div className="section-title-wrap">
+          <h2>READER REVIEWS</h2>
+          <p>See what story explorers and RPG fans are saying.</p>
+        </div>
+
+        <div className="circular-testimonials-container">
+          <div className="circular-testimonials-grid">
+            <div className="circular-image-stage">
+              {TESTIMONIALS.map((t, idx) => {
+                const isActive = idx === reviewIdx
+                const offset = idx - reviewIdx
+                return (
+                  <img
+                    key={t.name}
+                    src={t.src}
+                    alt={t.name}
+                    className="circular-img-card"
+                    style={{
+                      zIndex: isActive ? 10 : 5 - Math.abs(offset),
+                      opacity: isActive ? 1 : 0.72,
+                      transform: isActive
+                        ? 'translateX(0) scale(1) rotateY(0deg)'
+                        : `translateX(${offset > 0 ? 48 : -48}px) scale(0.86) rotateY(${offset > 0 ? -12 : 12}deg)`,
+                      transition: 'all 0.45s cubic-bezier(0.22, 1, 0.36, 1)',
+                    }}
+                  />
+                )
+              })}
+            </div>
+
+            <div className="circular-content-card">
+              <div className="circular-badge-row">
+                <span className="circular-stars">★★★★★</span>
+                <span className="circular-verified-pill">VERIFIED EXPLORER</span>
+              </div>
+              <div className="circular-quote-container">
+                <p className="circular-quote">&ldquo;{TESTIMONIALS[reviewIdx].quote}&rdquo;</p>
+              </div>
+              <div className="circular-author-box">
+                <h3 className="circular-name">{TESTIMONIALS[reviewIdx].name}</h3>
+                <p className="circular-designation">{TESTIMONIALS[reviewIdx].designation}</p>
+              </div>
+              <div className="circular-controls-row">
+                <div className="circular-arrow-buttons">
+                  <button
+                    type="button"
+                    className="circular-arrow-btn prev-btn"
+                    onClick={() => setReviewIdx((prev) => (prev - 1 + TESTIMONIALS.length) % TESTIMONIALS.length)}
+                    aria-label="Previous review"
+                  >
+                    ‹
+                  </button>
+                  <button
+                    type="button"
+                    className="circular-arrow-btn next-btn"
+                    onClick={() => setReviewIdx((prev) => (prev + 1) % TESTIMONIALS.length)}
+                    aria-label="Next review"
+                  >
+                    ›
+                  </button>
+                </div>
+                <div className="circular-dots-strip">
+                  {TESTIMONIALS.map((t, idx) => (
+                    <button
+                      key={t.name}
+                      type="button"
+                      className={`circular-dot ${idx === reviewIdx ? 'active' : ''}`}
+                      onClick={() => setReviewIdx(idx)}
+                      aria-label={`Review ${idx + 1}`}
+                    />
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
         </div>
