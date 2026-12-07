@@ -10,6 +10,7 @@ const PreviewPage = () => {
   const [currentNode, setCurrentNode] = useState(null)
   const [path, setPath] = useState([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
   const activateStory = (s) => {
     if (!s) return
@@ -23,14 +24,14 @@ const PreviewPage = () => {
 
   useEffect(() => {
     let cancelled = false
-    const controller = new AbortController()
     const load = async () => {
       try {
         setLoading(true)
+        setError('')
         const [listRes, targetRes] = await Promise.allSettled([
-          cachedGet('/Stories?fields=id,title', { ttlMs: 30000, signal: controller.signal }),
+          cachedGet('/Stories?fields=id,title', { ttlMs: 30000 }),
           storyId
-            ? cachedGet(`/Stories/${encodeURIComponent(storyId)}`, { ttlMs: 30000, signal: controller.signal })
+            ? cachedGet(`/Stories/${encodeURIComponent(storyId)}`, { ttlMs: 30000 })
             : Promise.resolve(null),
         ])
         if (cancelled) return
@@ -38,15 +39,18 @@ const PreviewPage = () => {
         setAllStories(list)
 
         let target = targetRes.status === 'fulfilled' && targetRes.value ? targetRes.value : null
-        if (!target && list[0]?.id) {
-          target = await cachedGet(`/Stories/${encodeURIComponent(list[0].id)}`, {
-            ttlMs: 30000,
-            signal: controller.signal,
-          })
+        if (!target && storyId && targetRes.status === 'rejected') {
+          setError(targetRes.reason?.response?.data?.error || targetRes.reason?.message || 'Could not load story for preview.')
+          return
+        }
+        if (!target && !storyId && list[0]?.id) {
+          target = await cachedGet(`/Stories/${encodeURIComponent(list[0].id)}`, { ttlMs: 30000 })
         }
         if (!cancelled) activateStory(target)
-      } catch {
-        // ignore abort
+      } catch (err) {
+        if (!cancelled) {
+          setError(err?.response?.data?.error || err?.message || 'Could not load story for preview.')
+        }
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -54,7 +58,6 @@ const PreviewPage = () => {
     load()
     return () => {
       cancelled = true
-      controller.abort()
     }
   }, [storyId])
 
@@ -88,6 +91,19 @@ const PreviewPage = () => {
     return (
       <main className="reader-container" style={{ maxWidth: '800px', margin: '40px auto', padding: '24px', textAlign: 'center', fontWeight: 800 }}>
         Loading Admin Preview...
+      </main>
+    )
+  }
+
+  if (error) {
+    return (
+      <main className="reader-container" style={{ maxWidth: '600px', margin: '40px auto', padding: '24px', textAlign: 'center' }}>
+        <div style={{ background: '#fee2e2', border: '3px solid #000', borderRadius: '20px', padding: '40px', boxShadow: '6px 6px 0px #000' }}>
+          <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '24px', marginBottom: '12px' }}>⚠️ {error}</h2>
+          <Link to="/admin" className="primary-btn" style={{ textDecoration: 'none' }}>
+            ← Back to Dashboard
+          </Link>
+        </div>
       </main>
     )
   }

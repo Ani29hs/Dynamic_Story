@@ -1,7 +1,6 @@
-import { useEffect } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useEffect, useLayoutEffect, useState } from 'react'
 
-function getStylesForPath(pathname) {
+export function getStylesForPath(pathname) {
   if (pathname === '/login') {
     return ['/legacy-css/login.css']
   }
@@ -26,12 +25,19 @@ function getStylesForPath(pathname) {
   return ['/legacy-css/components21st.css', '/legacy-css/landing.css']
 }
 
-const RouteStyles = () => {
-  const { pathname } = useLocation()
+const loadedHrefs = new Set()
 
-  useEffect(() => {
-    const targetHrefs = getStylesForPath(pathname)
-    const targetSet = new Set(targetHrefs)
+export function useRouteStylesReady(pathname) {
+  const targetHrefs = getStylesForPath(pathname)
+  const targetKey = targetHrefs.join('|')
+  const [readyKey, setReadyKey] = useState(() =>
+    targetHrefs.every((h) => loadedHrefs.has(h)) ? targetKey : ''
+  )
+
+  useLayoutEffect(() => {
+    const hrefs = getStylesForPath(pathname)
+    const key = hrefs.join('|')
+    const targetSet = new Set(hrefs)
     const existingLinks = Array.from(document.head.querySelectorAll('link[data-route-style="true"]'))
     const existingMap = new Map()
 
@@ -44,36 +50,82 @@ const RouteStyles = () => {
       }
     })
 
-    const newlyAdded = targetHrefs.filter((href) => !existingMap.has(href))
-    let remaining = newlyAdded.length
+    let cancelled = false
+    const pending = []
 
-    const notifyLoaded = () => {
-      remaining -= 1
-      if (remaining <= 0) {
-        window.dispatchEvent(new Event('resize'))
+    hrefs.forEach((href) => {
+      let link = existingMap.get(href)
+      if (link) {
+        document.head.appendChild(link)
+        if (link.sheet) loadedHrefs.add(href)
+      } else {
+        link = document.createElement('link')
+        link.rel = 'stylesheet'
+        link.href = href
+        link.dataset.routeStyle = 'true'
+        document.head.appendChild(link)
       }
-    }
 
-    targetHrefs.forEach((href) => {
-      if (existingMap.has(href)) {
-        // Re-append existing link so cascade order always matches targetHrefs without re-fetching
-        document.head.appendChild(existingMap.get(href))
-        return
+      if (!loadedHrefs.has(href)) {
+        pending.push(
+          new Promise((resolve) => {
+            if (link.sheet) {
+              loadedHrefs.add(href)
+              resolve()
+              return
+            }
+            const done = () => {
+              loadedHrefs.add(href)
+              resolve()
+            }
+            link.addEventListener('load', done, { once: true })
+            link.addEventListener('error', done, { once: true })
+            // Safety fallback so a slow/blocked CSS file never freezes the UI indefinitely
+            setTimeout(done, 2500)
+          })
+        )
       }
-      const link = document.createElement('link')
-      link.rel = 'stylesheet'
-      link.href = href
-      link.dataset.routeStyle = 'true'
-      link.addEventListener('load', notifyLoaded, { once: true })
-      link.addEventListener('error', notifyLoaded, { once: true })
-      document.head.appendChild(link)
     })
 
-    if (newlyAdded.length === 0) {
+    if (pending.length === 0) {
       window.dispatchEvent(new Event('resize'))
+    } else {
+      Promise.all(pending).then(() => {
+        if (!cancelled) {
+          setReadyKey(key)
+          window.dispatchEvent(new Event('resize'))
+        }
+      })
+    }
+
+    return () => {
+      cancelled = true
     }
   }, [pathname])
 
+  // Prefetch common secondary stylesheets once idle so route switches are instantaneous
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const prefetchList = ['/legacy-css/reader.css', '/legacy-css/admin.css', '/legacy-css/components21st.css']
+      prefetchList.forEach((href) => {
+        if (loadedHrefs.has(href)) return
+        if (!document.head.querySelector(`link[rel="prefetch"][href="${href}"]`)) {
+          const link = document.createElement('link')
+          link.rel = 'prefetch'
+          link.as = 'style'
+          link.href = href
+          document.head.appendChild(link)
+        }
+      })
+    }, 1200)
+    return () => clearTimeout(timer)
+  }, [])
+
+  return readyKey === targetKey || targetHrefs.every((h) => loadedHrefs.has(h))
+}
+
+const RouteStyles = ({ pathname }) => {
+  useRouteStylesReady(pathname)
   return null
 }
 

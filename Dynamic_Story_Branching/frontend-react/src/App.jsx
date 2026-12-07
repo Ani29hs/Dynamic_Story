@@ -1,7 +1,7 @@
 import React, { Suspense, lazy } from 'react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import Navbar from './components/Navbar'
-import RouteStyles from './components/RouteStyles'
+import { useRouteStylesReady } from './components/RouteStyles'
 import ProtectedRoute from './components/ProtectedRoute'
 
 const LandingPage = lazy(() => import('./pages/LandingPage'))
@@ -17,19 +17,30 @@ const PreviewPage = lazy(() => import('./pages/PreviewPage'))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
 
 const RouteLoadingFallback = () => (
-  <div className="min-h-[55vh] flex items-center justify-center p-6">
+  <div
+    style={{
+      minHeight: '100vh',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      background: '#dceeff',
+      padding: '24px',
+      fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
+    }}
+  >
     <div
       style={{
         background: '#ffffff',
-        border: '3px solid #000',
+        border: '3px solid #000000',
         borderRadius: '20px',
         padding: '18px 28px',
-        boxShadow: '5px 5px 0px #000',
+        boxShadow: '5px 5px 0px #000000',
         fontWeight: 900,
         fontSize: '15px',
+        color: '#000000',
       }}
     >
-      ⚡ Loading view...
+      ⚡ Loading Story Engine...
     </div>
   </div>
 )
@@ -37,10 +48,14 @@ const RouteLoadingFallback = () => (
 const App = () => {
   const { pathname } = useLocation()
   const hideNavbar = pathname === '/login' || pathname === '/signup'
+  const stylesReady = useRouteStylesReady(pathname)
+
+  if (!stylesReady) {
+    return <RouteLoadingFallback />
+  }
 
   return (
     <>
-      <RouteStyles />
       {!hideNavbar && <Navbar />}
       <Suspense fallback={<RouteLoadingFallback />}>
         <Routes>

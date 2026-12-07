@@ -5,9 +5,10 @@ const inFlightRequests = new Map()
 
 /**
  * Performs a GET request with in-memory TTL caching and in-flight deduplication.
- * Never store sensitive auth tokens or per-user secrets long-term; cleared on logout.
+ * Intentionally does NOT bind caller AbortSignals to the shared request so React
+ * StrictMode remounts or sibling unmounts never cancel shared in-flight fetches.
  */
-export async function cachedGet(url, { ttlMs = 30000, force = false, signal } = {}) {
+export async function cachedGet(url, { ttlMs = 30000, force = false } = {}) {
   const now = Date.now()
   if (!force) {
     const cached = responseCache.get(url)
@@ -21,7 +22,7 @@ export async function cachedGet(url, { ttlMs = 30000, force = false, signal } = 
   }
 
   const reqPromise = axiosClient
-    .get(url, signal ? { signal } : undefined)
+    .get(url)
     .then((res) => {
       responseCache.set(url, {
         data: res.data,
