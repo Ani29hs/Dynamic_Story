@@ -151,11 +151,28 @@ const Navbar = () => {
                 </li>
               </>
             ) : (
-              <li>
-                <Link to="/admin" className="nav-pill">
-                  ← Back to Dashboard
-                </Link>
-              </li>
+              <>
+                <li>
+                  <Link to="/admin" className="nav-pill">
+                    ← Back to Dashboard
+                  </Link>
+                </li>
+                {pathname.startsWith('/admin/preview') && (() => {
+                  const previewMatch = /^\/admin\/preview\/([^/]+)/.exec(pathname)
+                  const editorTarget = previewMatch ? `/admin/editor/${previewMatch[1]}` : '/admin/editor'
+                  return (
+                    <li>
+                      <Link
+                        to={editorTarget}
+                        className="nav-pill"
+                        style={{ background: 'var(--color-sunburst, #ffd731)', fontWeight: 800 }}
+                      >
+                        ✏️ Edit in Builder
+                      </Link>
+                    </li>
+                  )
+                })()}
+              </>
             )
           ) : (
             <>
@@ -214,7 +231,15 @@ const Navbar = () => {
                 <div className="profile-dropdown-menu" style={{ display: 'block' }}>
                   {isAdmin && isAdminRoute ? (
                     <>
-                      <div className="profile-dropdown-header">
+                      <div
+                        className="profile-dropdown-header"
+                        style={{
+                          background: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%)',
+                          padding: '16px 18px',
+                          borderBottom: '3px solid #000',
+                          color: '#ffffff',
+                        }}
+                      >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                           <span
                             className="user-avatar"
@@ -225,8 +250,8 @@ const Navbar = () => {
                               background: '#ffd731',
                               color: '#000',
                               fontWeight: 900,
-                              border: '2.5px solid #000',
-                              boxShadow: '2px 2px 0 #000',
+                              border: '2.5px solid #ffd731',
+                              boxShadow: '0 0 10px rgba(255,215,49,0.35)',
                               flexShrink: 0,
                               display: 'flex',
                               alignItems: 'center',
@@ -236,13 +261,27 @@ const Navbar = () => {
                             A
                           </span>
                           <div style={{ minWidth: 0 }}>
-                            <strong style={{ color: '#000', display: 'block', fontSize: '15px' }}>
+                            <strong style={{ color: '#ffffff', display: 'block', fontSize: '15px', fontWeight: 900 }}>
                               Admin
                             </strong>
                           </div>
                         </div>
                         <div style={{ display: 'flex', gap: '8px', marginTop: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-                          <span className="user-role-badge">ADMIN</span>
+                          <span
+                            className="user-role-badge"
+                            style={{
+                              background: '#ffd731',
+                              border: '2px solid #000',
+                              borderRadius: '100px',
+                              padding: '3px 10px',
+                              fontSize: '10px',
+                              fontWeight: 900,
+                              color: '#000',
+                              boxShadow: '2px 2px 0 #000',
+                            }}
+                          >
+                            ADMIN
+                          </span>
                         </div>
                       </div>
 

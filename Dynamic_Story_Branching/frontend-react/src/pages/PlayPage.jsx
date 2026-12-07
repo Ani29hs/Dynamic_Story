@@ -478,9 +478,33 @@ const PlayPage = () => {
 
   if (loading) {
     return (
-      <main className="max-w-3xl mx-auto px-6 py-16 text-center">
-        <div className="bg-white border-4 border-black rounded-3xl p-10 shadow-[8px_8px_0px_#000] font-black text-lg">
-          ⏳ Loading story world...
+      <main className="reader-container" style={{ maxWidth: '720px', margin: '48px auto', padding: '0 20px' }}>
+        <div
+          className="story-card"
+          style={{
+            background: '#ffffff',
+            border: '3px solid #000000',
+            borderRadius: '24px',
+            padding: '44px 32px',
+            boxShadow: '8px 8px 0px #000000',
+            textAlign: 'center',
+          }}
+        >
+          <div style={{ fontSize: '36px', marginBottom: '12px' }}>📖</div>
+          <div
+            style={{
+              fontFamily: 'var(--font-display, sans-serif)',
+              fontSize: '24px',
+              textTransform: 'uppercase',
+              marginBottom: '8px',
+              color: '#000000',
+            }}
+          >
+            ⏳ Loading Story World...
+          </div>
+          <p style={{ fontWeight: 700, fontSize: '14px', color: '#475569', margin: 0 }}>
+            Preparing scenes, branching paths, and saved progress.
+          </p>
         </div>
       </main>
     )
@@ -488,15 +512,34 @@ const PlayPage = () => {
 
   if (error || !story || !currentNode) {
     return (
-      <main className="max-w-xl mx-auto px-6 py-16 text-center">
-        <div className="bg-white border-4 border-black rounded-3xl p-10 shadow-[8px_8px_0px_#000]">
-          <div className="text-4xl mb-3">⚠️</div>
-          <h1 className="text-2xl font-black mb-2">Story Could Not Load</h1>
-          <p className="font-semibold text-slate-600 mb-6">{error || 'Story not found.'}</p>
-          <Link
-            to="/stories"
-            className="inline-block px-6 py-3 bg-yellow-300 border-2 border-black rounded-xl font-black shadow-[4px_4px_0px_#000]"
+      <main className="reader-container" style={{ maxWidth: '620px', margin: '48px auto', padding: '0 20px' }}>
+        <div
+          className="story-card"
+          style={{
+            background: '#ffffff',
+            border: '3px solid #000000',
+            borderRadius: '24px',
+            padding: '44px 32px',
+            boxShadow: '8px 8px 0px #000000',
+            textAlign: 'center',
+          }}
+        >
+          <div style={{ fontSize: '40px', marginBottom: '12px' }}>⚠️</div>
+          <h1
+            style={{
+              fontFamily: 'var(--font-display, sans-serif)',
+              fontSize: '26px',
+              textTransform: 'uppercase',
+              marginBottom: '10px',
+              color: '#000000',
+            }}
           >
+            Story Could Not Load
+          </h1>
+          <p style={{ fontWeight: 700, fontSize: '15px', color: '#475569', marginBottom: '24px' }}>
+            {error || 'Story not found.'}
+          </p>
+          <Link to="/stories" className="primary-btn" style={{ display: 'inline-flex', width: 'auto', textDecoration: 'none' }}>
             ← Back to Story Library
           </Link>
         </div>

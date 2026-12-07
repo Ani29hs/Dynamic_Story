@@ -132,10 +132,7 @@ const PreviewPage = () => {
         {/* Compact Story Control & Switcher Bar matching preview.html */}
         <section id="storyHeader" style={{ marginBottom: '20px', width: '100%' }}>
           <div style={{ background: '#ffffff', border: '3px solid #000', borderRadius: '100px', padding: '10px 24px', boxShadow: '4px 4px 0px #000', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-              <Link to="/admin" className="nav-pill" style={{ textDecoration: 'none' }}>
-                ← Dashboard
-              </Link>
+            <div id="previewStoryMeta" style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
               <span style={{ fontWeight: 900, fontSize: '15px', color: '#0f172a', fontFamily: 'var(--font-display)' }}>
                 {story.title || 'Story Preview'}
               </span>
@@ -144,9 +141,13 @@ const PreviewPage = () => {
               </span>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginLeft: 'auto' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginLeft: 'auto' }}>
+              <label htmlFor="storySelector" style={{ fontWeight: 800, fontSize: '12.5px', color: '#334155', whiteSpace: 'nowrap' }}>
+                📖 Preview Story:
+              </label>
               {allStories.length > 0 && (
                 <select
+                  id="storySelector"
                   aria-label="Preview Story"
                   value={story.id}
                   onChange={async (e) => {
@@ -155,7 +156,7 @@ const PreviewPage = () => {
                       navigate(`/admin/preview/${encodeURIComponent(nextId)}`, { replace: true })
                     }
                   }}
-                  style={{ padding: '7px 18px', border: '2.5px solid #000', borderRadius: '100px', fontWeight: 800, fontSize: '13px', background: '#eff6ff', color: '#0f172a', cursor: 'pointer', outline: 'none', boxShadow: '2px 2px 0px #000' }}
+                  style={{ padding: '7px 18px', border: '2.5px solid #000', borderRadius: '100px', fontWeight: 800, fontSize: '13px', background: '#eff6ff', color: '#0f172a', cursor: 'pointer', outline: 'none', boxShadow: '2px 2px 0px #000', maxWidth: '240px' }}
                 >
                   {allStories.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -164,18 +165,11 @@ const PreviewPage = () => {
                   ))}
                 </select>
               )}
-              <Link
-                to={`/admin/editor/${encodeURIComponent(story.id)}`}
-                className="nav-pill"
-                style={{ textDecoration: 'none', background: 'var(--color-sunburst, #ffd731)', fontWeight: 800 }}
-              >
-                ✏️ Edit in Builder
-              </Link>
               <button
                 type="button"
                 onClick={restart}
                 className="secondary-btn"
-                style={{ padding: '7px 18px', fontSize: '12.5px', fontWeight: 800, borderRadius: '100px', boxShadow: '2px 2px 0px #000' }}
+                style={{ padding: '7px 16px', fontSize: '12.5px', fontWeight: 800, borderRadius: '100px', boxShadow: '2px 2px 0px #000', whiteSpace: 'nowrap' }}
               >
                 🔄 Restart
               </button>
@@ -224,6 +218,11 @@ const PreviewPage = () => {
                 <span style={{ display: 'inline-block', padding: '5px 14px', background: 'var(--color-sunburst, #ffd731)', border: '2px solid #000', borderRadius: '100px', fontWeight: 800, fontSize: '12px', boxShadow: '2px 2px 0px #000' }}>
                   {currentNode.location ? `📍 ${currentNode.location.toUpperCase()}` : `📍 SCENE #${path.length}`}
                 </span>
+                {Array.isArray(currentNode.characters) && currentNode.characters.length > 0 && (
+                  <span style={{ fontWeight: 700, fontSize: '13px', color: '#333', lineHeight: 1.4, wordBreak: 'break-word' }}>
+                    👥 Present: {currentNode.characters.join(', ')}
+                  </span>
+                )}
                 <span style={{ fontWeight: 800, fontSize: '12px', color: '#5c4ade' }}>👑 ADMIN PREVIEW (READ-ONLY)</span>
               </div>
 
@@ -251,6 +250,7 @@ const PreviewPage = () => {
                       <button
                         key={c.id || targetId}
                         type="button"
+                        className="choice-btn"
                         onClick={() => pickChoice(c)}
                         style={{
                           marginBottom: '10px',
@@ -268,9 +268,11 @@ const PreviewPage = () => {
                           justifyContent: 'space-between',
                           gap: '10px',
                           cursor: 'pointer',
+                          transition: 'all 0.15s ease',
+                          boxSizing: 'border-box',
                         }}
                       >
-                        <span>👉 {c.text}</span>
+                        <span style={{ wordBreak: 'break-word' }}>👉 {c.text}</span>
                         <span style={{ fontSize: '11px', color: 'var(--color-voltage-violet, #5c4ade)', fontWeight: 700, whiteSpace: 'nowrap', flexShrink: 0 }}>
                           → {destTitle}
                         </span>

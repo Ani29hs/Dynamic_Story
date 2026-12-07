@@ -7,9 +7,19 @@ const ProtectedRoute = ({ children, requiredRole = null }) => {
 
   if (loading) {
     return (
-      <div className="min-h-[60vh] flex items-center justify-center">
-        <div className="px-6 py-4 bg-white border-4 border-black rounded-2xl shadow-[4px_4px_0px_#000] font-black">
-          Verifying session...
+      <div style={{ minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
+        <div
+          style={{
+            padding: '18px 28px',
+            background: '#ffffff',
+            border: '3px solid #000000',
+            borderRadius: '18px',
+            boxShadow: '5px 5px 0px #000000',
+            fontWeight: 900,
+            fontSize: '15px',
+          }}
+        >
+          ⚡ Verifying session...
         </div>
       </div>
     )

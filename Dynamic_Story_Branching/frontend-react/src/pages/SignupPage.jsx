@@ -87,7 +87,28 @@ const SignupPage = () => {
   }
 
   return (
-    <div className="signup-wrapper">
+    <div className="signup-wrapper" style={{ flexDirection: 'column', gap: '16px' }}>
+      <div style={{ width: '100%', maxWidth: '960px', display: 'flex', justifyContent: 'flex-start' }}>
+        <Link
+          to="/"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '8px 18px',
+            background: '#ffffff',
+            color: '#000000',
+            border: '2.5px solid #000000',
+            borderRadius: '100px',
+            fontWeight: 800,
+            fontSize: '13px',
+            textDecoration: 'none',
+            boxShadow: '3px 3px 0px #000000',
+          }}
+        >
+          ← Back to Home
+        </Link>
+      </div>
       <div className="signup-card">
         <div className="lottie-panel">
           <div id="lottieContainer" ref={lottieRef} />
