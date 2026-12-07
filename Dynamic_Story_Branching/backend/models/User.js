@@ -11,6 +11,7 @@ const UserSchema = new mongoose.Schema({
     usedFreeRetreatStories: { type: Array, default: [] },
     pendingToast: { type: mongoose.Schema.Types.Mixed, default: null },
     hasSeenWelcomeToast: { type: Boolean, default: false },
+    hasCompletedLibraryOnboarding: { type: Boolean, default: false },
     lastPitchMonth: { type: String, default: null },
     unlockedEndings: { type: mongoose.Schema.Types.Mixed, default: {} },
     avatar: { type: String, default: '🧙‍♂️' },

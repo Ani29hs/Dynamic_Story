@@ -905,7 +905,7 @@ const LandingPage = () => {
             </div>
             <div className="video-frame-container" style={{ height: '520px' }}>
               <video autoPlay loop muted playsInline preload="metadata" className="dedicated-video">
-                <source src="/media/hero-demo.mp4" type="video/mp4" />
+                <source src="/media/hero-demo.mp4?v=2" type="video/mp4" />
               </video>
             </div>
           </div>

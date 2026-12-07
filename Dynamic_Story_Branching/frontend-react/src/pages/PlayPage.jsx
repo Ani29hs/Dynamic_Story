@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import axiosClient from '../api/axiosClient'
-import { cachedGet } from '../api/queryCache'
+import { cachedGet, invalidateCache } from '../api/queryCache'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { cleanSpeechText, recordDailyStoryRead } from '../utils/storyHelpers'
@@ -188,6 +188,16 @@ const PlayPage = () => {
           if (!cancelled) setError('This story has no scenes yet.')
           return
         }
+
+        // Record unique story view in background without blocking scene render
+        axiosClient
+          .post(`/Stories/${encodeURIComponent(storyId)}/view`, { userId: uid })
+          .then((res) => {
+            if (res.data?.isNewView) {
+              invalidateCache('/Stories')
+            }
+          })
+          .catch(() => {})
 
         const startNode =
           loadedStory.nodes.find((n) => n.id === loadedStory.startNodeId) || loadedStory.nodes[0]

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import axiosClient from '../api/axiosClient'
 import { cachedGet, invalidateCache } from '../api/queryCache'
@@ -6,6 +6,10 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { calculateRatingStats } from '../utils/storyHelpers'
 import ReviewsComments from '../components/ReviewsComments'
+import FirstVisitWelcome from '../components/FirstVisitWelcome'
+import StoryDeck from '../components/StoryDeck'
+import StoryCollection from '../components/StoryCollection'
+import '../styles/storyLibraryExperience.css'
 
 const GENRE_OPTIONS = ['All', 'Fantasy', 'Cyberpunk', 'Mystery', 'Sci-Fi', 'Adventure', 'Horror', 'Romance', 'General']
 
@@ -47,29 +51,25 @@ const PITCH_GENRES = [
   { value: 'General', icon: '📖', bg: '#f1f5f9' },
 ]
 
-const handleCardTiltMove = (e) => {
-  const card = e.currentTarget
-  const rect = card.getBoundingClientRect()
-  const mouseX = e.clientX - rect.left
-  const mouseY = e.clientY - rect.top
-  const xPct = mouseX / rect.width - 0.5
-  const yPct = mouseY / rect.height - 0.5
-  const rotateX = (-yPct * 13).toFixed(2)
-  const rotateY = (xPct * 13).toFixed(2)
-  const shadowX = (xPct * -10).toFixed(1)
-  const shadowY = (yPct * -10 + 8).toFixed(1)
-  card.classList.add('is-hovering')
-  card.style.setProperty('--card-rotate-x', `${rotateX}deg`)
-  card.style.setProperty('--card-rotate-y', `${rotateY}deg`)
-  card.style.setProperty('--shadow-dynamic', `${shadowX}px ${shadowY}px 0px #000000`)
+const getOnboardingStorageKey = (u) => `libraryOnboardingDone_${u?.id || u?.email || 'guest'}`
+const getGuidanceStorageKey = (u) => `libraryGuidanceDismissed_${u?.id || u?.email || 'guest'}`
+
+const hasCompletedOnboarding = (u) => {
+  if (!u) return false
+  if (u.hasCompletedLibraryOnboarding) return true
+  try {
+    return localStorage.getItem(getOnboardingStorageKey(u)) === 'true'
+  } catch {
+    return false
+  }
 }
 
-const handleCardTiltLeave = (e) => {
-  const card = e.currentTarget
-  card.classList.remove('is-hovering')
-  card.style.setProperty('--card-rotate-x', '0deg')
-  card.style.setProperty('--card-rotate-y', '0deg')
-  card.style.setProperty('--shadow-dynamic', '6px 6px 0px #000000')
+const isGuidanceDismissed = (u) => {
+  try {
+    return localStorage.getItem(getGuidanceStorageKey(u)) === 'true'
+  } catch {
+    return false
+  }
 }
 
 const StoriesPage = () => {
@@ -79,8 +79,16 @@ const StoriesPage = () => {
 
   const [activeTab, setActiveTab] = useState('library')
   const [stories, setStories] = useState([])
+  const [sessionByStoryMap, setSessionByStoryMap] = useState({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+
+  const [libraryStage, setLibraryStage] = useState(() => (hasCompletedOnboarding(user) ? 'revealed' : 'welcome'))
+  const [deckResetCount, setDeckResetCount] = useState(0)
+  const [lineupActive, setLineupActive] = useState(false)
+  const [showGuidance, setShowGuidance] = useState(() => !isGuidanceDismissed(user))
+  const userInteractedRef = useRef(false)
+  const replayingRef = useRef(false)
 
   const [search, setSearch] = useState('')
   const [genreFilter, setGenreFilter] = useState('All')
@@ -100,13 +108,134 @@ const StoriesPage = () => {
     try {
       setLoading(true)
       setError('')
-      const all = await cachedGet('/Stories?status=published&summary=true', { ttlMs: 45000, force })
-      setStories(Array.isArray(all) ? all.filter((s) => s.status === 'published') : [])
+
+      const uid = user?.id || user?.name
+      const requests = [
+        cachedGet('/Stories?status=published&summary=true', { ttlMs: 45000, force }),
+        uid
+          ? cachedGet(`/reading-sessions?userId=${encodeURIComponent(uid)}`, { ttlMs: 30000, force })
+          : Promise.resolve([]),
+      ]
+
+      const [storiesResult, sessionsResult] = await Promise.allSettled(requests)
+
+      if (storiesResult.status === 'rejected') {
+        throw storiesResult.reason
+      }
+
+      const rawStories = Array.isArray(storiesResult.value)
+        ? storiesResult.value.filter((s) => s.status === 'published')
+        : []
+
+      // Deterministic ordering: newest createdAt first, then title tie-breaker
+      const sortedStories = [...rawStories].sort((a, b) => {
+        const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0
+        const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0
+        if (timeB !== timeA) return timeB - timeA
+        return (a.title || '').localeCompare(b.title || '')
+      })
+      setStories(sortedStories)
+
+      if (sessionsResult.status === 'fulfilled' && Array.isArray(sessionsResult.value)) {
+        const nextMap = {}
+        sessionsResult.value.forEach((sess) => {
+          if (!sess?.storyId) return
+          const key = String(sess.storyId)
+          const existing = nextMap[key]
+          const prevTime = existing?.updatedAt ? new Date(existing.updatedAt).getTime() : 0
+          const currTime = sess.updatedAt ? new Date(sess.updatedAt).getTime() : 0
+          if (!existing || currTime >= prevTime) {
+            nextMap[key] = sess
+          }
+        })
+        setSessionByStoryMap(nextMap)
+      }
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Failed to load stories')
     } finally {
       setLoading(false)
     }
+  }
+
+  const persistOnboardingCompletion = () => {
+    try {
+      localStorage.setItem(getOnboardingStorageKey(user), 'true')
+    } catch {
+      // ignore storage errors
+    }
+
+    if (user && !user.hasCompletedLibraryOnboarding) {
+      updateUserState({ ...user, hasCompletedLibraryOnboarding: true })
+      axiosClient.put('/profile', { hasCompletedLibraryOnboarding: true }).catch(() => {})
+    }
+  }
+
+  useEffect(() => {
+    if (!replayingRef.current && !userInteractedRef.current && hasCompletedOnboarding(user)) {
+      setLibraryStage('revealed')
+    }
+  }, [user?.id, user?.hasCompletedLibraryOnboarding])
+
+  const handleDiscoverStories = () => {
+    userInteractedRef.current = true
+    setLibraryStage('deck')
+  }
+
+  const handleStartLineup = () => {
+    userInteractedRef.current = true
+    replayingRef.current = false
+    setLineupActive(true)
+    setLibraryStage('revealed')
+  }
+
+  const handleLineupComplete = () => {
+    setLineupActive(false)
+    if (!isGuidanceDismissed(user) || showGuidance) {
+      setShowGuidance(true)
+    }
+    persistOnboardingCompletion()
+  }
+
+  const handleViewAllDirectly = () => {
+    userInteractedRef.current = true
+    replayingRef.current = false
+    setLineupActive(false)
+    setLibraryStage('revealed')
+    persistOnboardingCompletion()
+  }
+
+  const handleDismissGuidance = () => {
+    setShowGuidance(false)
+    try {
+      localStorage.setItem(getGuidanceStorageKey(user), 'true')
+    } catch {
+      // ignore
+    }
+  }
+
+  const handleReplayPack = () => {
+    userInteractedRef.current = true
+    replayingRef.current = true
+    setActiveTab('library')
+    setLineupActive(false)
+    setSearch('')
+    setGenreFilter('All')
+    setDeckResetCount((c) => c + 1)
+    setLibraryStage('deck')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const handleReplayWelcome = () => {
+    userInteractedRef.current = true
+    replayingRef.current = true
+    setActiveTab('library')
+    setLineupActive(false)
+    setSearch('')
+    setGenreFilter('All')
+    setShowGuidance(true)
+    setDeckResetCount((c) => c + 1)
+    setLibraryStage('welcome')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   const fetchMyPitches = async (force = false) => {
@@ -130,17 +259,6 @@ const StoriesPage = () => {
       fetchMyPitches()
     }
   }, [activeTab])
-
-  const filteredStories = stories.filter((story) => {
-    const q = search.trim().toLowerCase()
-    const matchesSearch =
-      !q ||
-      (story.title || '').toLowerCase().includes(q) ||
-      (story.author || '').toLowerCase().includes(q)
-    const matchesGenre =
-      genreFilter === 'All' || (story.genre || '').toLowerCase() === genreFilter.toLowerCase()
-    return matchesSearch && matchesGenre
-  })
 
   const wordCount = pitchDesc.trim().split(/\s+/).filter(Boolean).length
 
@@ -204,6 +322,21 @@ const StoriesPage = () => {
   }
 
   const unlockedEndingsMap = user?.unlockedEndings || {}
+  const isLibraryRevealed = libraryStage === 'revealed'
+  const showEmptyFallback = !loading && !error && stories.length === 0
+  const isFiltered = Boolean(search.trim() || genreFilter !== 'All')
+  const filteredStories = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return stories.filter((story) => {
+      const matchesSearch =
+        !q ||
+        (story.title || '').toLowerCase().includes(q) ||
+        (story.author || '').toLowerCase().includes(q)
+      const matchesGenre =
+        genreFilter === 'All' || (story.genre || '').toLowerCase() === genreFilter.toLowerCase()
+      return matchesSearch && matchesGenre
+    })
+  }, [stories, search, genreFilter])
 
   return (
     <div>
@@ -240,7 +373,7 @@ const StoriesPage = () => {
             ))}
           </div>
 
-          {activeTab === 'library' && (
+          {activeTab === 'library' && isLibraryRevealed && !lineupActive && !showEmptyFallback && (
             <div id="libraryControls" style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
               <div style={{ position: 'relative' }}>
                 <input
@@ -300,169 +433,67 @@ const StoriesPage = () => {
           )}
         </div>
 
-        {/* TAB 1: STORY LIBRARY */}
+        {/* TAB 1: STORY LIBRARY EXPERIENCE */}
         {activeTab === 'library' && (
-          <section>
-
-            {loading && (
-              <div className="stories-container" aria-busy="true" aria-label="Loading published stories">
-                {[1, 2, 3].map((n) => (
-                  <div
-                    key={n}
-                    className="dynamic-story-card"
-                    style={{ minHeight: '380px', padding: '18px', background: '#f8fafc', opacity: 0.78 }}
-                  >
-                    <div style={{ height: '180px', background: '#e2e8f0', borderRadius: '14px', border: '2px solid #000', marginBottom: '16px' }} />
-                    <div style={{ height: '24px', width: '75%', background: '#e2e8f0', borderRadius: '8px', marginBottom: '10px' }} />
-                    <div style={{ height: '14px', width: '50%', background: '#e2e8f0', borderRadius: '6px', marginBottom: '16px' }} />
-                    <div style={{ height: '48px', width: '100%', background: '#e2e8f0', borderRadius: '8px' }} />
-                  </div>
-                ))}
-              </div>
+          <div className="sl-experience-shell">
+            {showEmptyFallback ? (
+              <StoryCollection
+                stories={[]}
+                totalStoriesCount={0}
+                isFiltered={false}
+                loading={false}
+                error=""
+                unlockedEndingsMap={unlockedEndingsMap}
+                sessionByStoryMap={sessionByStoryMap}
+                onRetry={() => fetchStories(true)}
+                onReplayPack={handleReplayPack}
+                onReplayWelcome={handleReplayWelcome}
+              />
+            ) : libraryStage === 'welcome' ? (
+              <FirstVisitWelcome
+                userName={user?.name}
+                storiesCount={stories.length}
+                loading={loading}
+                onDiscover={handleDiscoverStories}
+                onSkipToLibrary={handleViewAllDirectly}
+              />
+            ) : libraryStage === 'deck' ? (
+              <StoryDeck
+                key={`story-deck-${deckResetCount}`}
+                stories={stories}
+                loading={loading}
+                onStartLineup={handleStartLineup}
+                onViewAllStories={handleViewAllDirectly}
+                onReplayWelcome={handleReplayWelcome}
+              />
+            ) : (
+              <StoryCollection
+                stories={filteredStories}
+                totalStoriesCount={stories.length}
+                isFiltered={isFiltered}
+                loading={loading}
+                error={error}
+                unlockedEndingsMap={unlockedEndingsMap}
+                sessionByStoryMap={sessionByStoryMap}
+                lineupActive={lineupActive}
+                onLineupComplete={handleLineupComplete}
+                showGuidance={showGuidance}
+                onDismissGuidance={handleDismissGuidance}
+                onResetFilters={() => {
+                  setSearch('')
+                  setGenreFilter('All')
+                }}
+                onRetry={() => fetchStories(true)}
+                onSelectStory={(story) => {
+                  setModalTab('synopsis')
+                  setSelectedStory(story)
+                }}
+                onExploreStory={(story) => navigate(`/play/${encodeURIComponent(story.id)}`)}
+                onReplayPack={handleReplayPack}
+                onReplayWelcome={handleReplayWelcome}
+              />
             )}
-
-            {!loading && error && (
-              <div style={{ background: '#fee2e2', border: '3px solid #000', borderRadius: '20px', padding: '24px', textAlign: 'center' }}>
-                <p style={{ fontWeight: 800, marginBottom: '12px' }}>⚠️ {error}</p>
-                <button type="button" className="primary-btn" onClick={() => fetchStories(true)}>
-                  🔄 Retry
-                </button>
-              </div>
-            )}
-
-            {!loading && !error && filteredStories.length === 0 && (
-              <div style={{ border: '3px dashed #000', borderRadius: '24px', padding: '48px', textAlign: 'center', background: '#fff' }}>
-                <h2 style={{ fontFamily: 'var(--font-display)' }}>NO MATCHING STORIES</h2>
-                <p style={{ fontWeight: 700, color: '#555' }}>Try clearing your search or choosing another genre.</p>
-              </div>
-            )}
-
-            {!loading && !error && filteredStories.length > 0 && (
-              <div id="storiesContainer" className="stories-container">
-                {filteredStories.map((story) => {
-                  const ratingStats = calculateRatingStats(story)
-                  const nodes = Array.isArray(story.nodes) ? story.nodes : []
-                  const totalEndings = Math.max(nodes.filter((n) => n.isEnding).length, 1)
-                  const unlocked = Array.isArray(unlockedEndingsMap[story.id])
-                    ? unlockedEndingsMap[story.id].length
-                    : 0
-                  const percent = Math.min(Math.round((unlocked / totalEndings) * 100), 100)
-                  const genreSlug = (story.genre || 'general').toLowerCase()
-                  const genreIcons = {
-                    horror: '🩸',
-                    fantasy: '🔮',
-                    cyberpunk: '⚡',
-                    'sci-fi': '🚀',
-                    mystery: '🔍',
-                    adventure: '🧭',
-                    romance: '💖',
-                    general: '📖',
-                  }
-                  const genreIcon = genreIcons[genreSlug] || '📖'
-                  const descSnippet =
-                    (story.description || '').length > 115
-                      ? `${story.description.slice(0, 115)}...`
-                      : story.description || 'A captivating branching story where every decision shapes your fate.'
-
-                  return (
-                    <div
-                      key={story.id}
-                      className="dynamic-story-card"
-                      data-genre={genreSlug}
-                      onMouseMove={handleCardTiltMove}
-                      onMouseLeave={handleCardTiltLeave}
-                      onClick={() => {
-                        setModalTab('synopsis')
-                        setSelectedStory(story)
-                      }}
-                    >
-                      <div className="card-spotlight-glow" />
-                      <div className="card-shimmer-border" />
-
-                      <div className="card-media-wrapper">
-                        <img
-                          src={
-                            story.imageURL ||
-                            story.coverImage ||
-                            'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=800&q=80'
-                          }
-                          alt={story.title}
-                          className="card-cover-img"
-                          loading="lazy"
-                        />
-                        <div className="card-media-gradient" />
-
-                        <div className="card-hud-top">
-                          <span className={`hud-genre-pill genre-${genreSlug}`}>
-                            <span>{genreIcon}</span>
-                            <span>{(story.genre || 'General').toUpperCase()}</span>
-                          </span>
-                          <span className="hud-rating-pill">
-                            ⭐ {ratingStats.avg} <small style={{ fontSize: '9.5px', opacity: 0.8 }}>({ratingStats.count})</small>
-                          </span>
-                        </div>
-
-                        <div className="card-hud-bottom">
-                          <span className="hud-scenes-pill">
-                            <span>{story.sceneCount ?? nodes.length} SCENES</span>
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="card-content-layer">
-                        <div className="card-meta-row">
-                          <div className="card-live-dot-wrap">
-                            <span className="card-live-dot" />
-                            <span className="card-live-label">LIVE STORY</span>
-                          </div>
-                          <div className="ending-progress-pill">
-                            <span>
-                              🏆 <strong>{unlocked}/{totalEndings}</strong> Endings
-                            </span>
-                            <div className="ending-progress-bar-mini">
-                              <div className="ending-progress-fill-mini" style={{ width: `${percent}%` }} />
-                            </div>
-                          </div>
-                        </div>
-
-                        <h2 className="card-title-3d">{story.title}</h2>
-
-                        <div className="card-author-line">
-                          <span>✍️</span>
-                          <span>
-                            BY <strong>{(story.author || 'ADMIN').toUpperCase()}</strong>
-                          </span>
-                        </div>
-
-                        <p className="card-snippet-text">{descSnippet}</p>
-
-                        <div className="card-actions-row" onClick={(e) => e.stopPropagation()}>
-                          <button
-                            type="button"
-                            className="card-btn-explore"
-                            onClick={() => {
-                              setModalTab('synopsis')
-                              setSelectedStory(story)
-                            }}
-                          >
-                            📖 DETAILS
-                          </button>
-                          <button
-                            type="button"
-                            className="card-btn-play"
-                            onClick={() => navigate(`/play/${encodeURIComponent(story.id)}`)}
-                          >
-                            <span className="shimmer-sweep-light" />
-                            <span style={{ position: 'relative', zIndex: 2 }}>⚡ PLAY STORY</span>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </section>
+          </div>
         )}
 
         {/* TAB 2: SUBMIT PITCH STUDIO (matches stories.html lines 105-289) */}

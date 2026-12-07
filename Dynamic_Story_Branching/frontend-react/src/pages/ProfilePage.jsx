@@ -365,9 +365,26 @@ const ProfilePage = () => {
         {/* Hero Profile Header Card */}
         <section className="profile-hero-card">
           <div className="profile-user-identity">
-            <div className="profile-hero-avatar-wrap">
+            <div
+              className="profile-hero-avatar-wrap"
+              style={{
+                width: '90px',
+                height: '90px',
+                minWidth: '90px',
+                minHeight: '90px',
+                borderRadius: '50%',
+                overflow: 'hidden',
+                flexShrink: 0,
+              }}
+            >
               {isImageAvatar ? (
-                <img src={avatar} alt="Avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                <img
+                  src={avatar}
+                  alt="Avatar"
+                  width={90}
+                  height={90}
+                  style={{ width: '90px', height: '90px', objectFit: 'cover', display: 'block' }}
+                />
               ) : (
                 <span>{avatar}</span>
               )}

@@ -35,6 +35,7 @@ const register = async (req, res) => {
             usedFreeRetreatStories: [],
             unlockedEndings: {},
             hasSeenWelcomeToast: false,
+            hasCompletedLibraryOnboarding: false,
             seenBadges: []
         });
 
@@ -59,6 +60,7 @@ const register = async (req, res) => {
                 bio: newUser.bio || "",
                 xp: newUser.xp,
                 hasSeenWelcomeToast: false,
+                hasCompletedLibraryOnboarding: false,
                 seenBadges: []
             }
         });
@@ -121,6 +123,7 @@ const login = async (req, res) => {
                 usedFreeRetreatStories: user.usedFreeRetreatStories || [],
                 unlockedEndings: user.unlockedEndings || {},
                 hasSeenWelcomeToast: user.hasSeenWelcomeToast || false,
+                hasCompletedLibraryOnboarding: user.hasCompletedLibraryOnboarding || false,
                 seenBadges: user.seenBadges || []
             }
         });
@@ -161,6 +164,7 @@ const getProfile = async (req, res) => {
                 unlockedEndings: user.unlockedEndings || {},
                 pendingToast: user.pendingToast || null,
                 hasSeenWelcomeToast: user.hasSeenWelcomeToast || false,
+                hasCompletedLibraryOnboarding: user.hasCompletedLibraryOnboarding || false,
                 lastPitchMonth: user.lastPitchMonth || null,
                 seenBadges: user.seenBadges || []
             }
@@ -173,7 +177,7 @@ const getProfile = async (req, res) => {
 // 4. UPDATE PROFILE - Save avatar, persona title, bio, display name, and game progression
 const updateProfile = async (req, res) => {
     try {
-        const { name, avatar, title, bio, seenBadges, completedStories, unlockedEndings, xp, usedFreeRetreatStories } = req.body;
+        const { name, avatar, title, bio, seenBadges, completedStories, unlockedEndings, xp, usedFreeRetreatStories, hasSeenWelcomeToast, hasCompletedLibraryOnboarding } = req.body;
         const mongoose = require("mongoose");
         const query = { $or: [{ id: String(req.user.id) }] };
         if (req.user.email) query.$or.push({ email: String(req.user.email).toLowerCase() });
@@ -193,6 +197,8 @@ const updateProfile = async (req, res) => {
         if (unlockedEndings !== undefined) user.unlockedEndings = unlockedEndings;
         if (typeof xp === "number") user.xp = xp;
         if (Array.isArray(usedFreeRetreatStories)) user.usedFreeRetreatStories = usedFreeRetreatStories;
+        if (typeof hasSeenWelcomeToast === "boolean") user.hasSeenWelcomeToast = hasSeenWelcomeToast;
+        if (typeof hasCompletedLibraryOnboarding === "boolean") user.hasCompletedLibraryOnboarding = hasCompletedLibraryOnboarding;
 
         await user.save();
 
@@ -224,6 +230,7 @@ const updateProfile = async (req, res) => {
                 unlockedEndings: user.unlockedEndings || {},
                 pendingToast: user.pendingToast || null,
                 hasSeenWelcomeToast: user.hasSeenWelcomeToast || false,
+                hasCompletedLibraryOnboarding: user.hasCompletedLibraryOnboarding || false,
                 lastPitchMonth: user.lastPitchMonth || null,
                 seenBadges: user.seenBadges || []
             }

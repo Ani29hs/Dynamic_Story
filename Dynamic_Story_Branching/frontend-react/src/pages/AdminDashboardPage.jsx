@@ -68,6 +68,12 @@ const AdminDashboardPage = () => {
     fetchReviewsAndComments()
   }, [])
 
+  useEffect(() => {
+    if (activeTab === 'reviewsComments') {
+      fetchStories(true)
+    }
+  }, [activeTab])
+
   const handleDeleteAdminReview = async (reviewId) => {
     if (!window.confirm('Delete this reader review?')) return
     try {

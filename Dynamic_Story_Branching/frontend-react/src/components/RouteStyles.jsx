@@ -30,9 +30,16 @@ const loadedHrefs = new Set()
 export function useRouteStylesReady(pathname) {
   const targetHrefs = getStylesForPath(pathname)
   const targetKey = targetHrefs.join('|')
-  const [readyKey, setReadyKey] = useState(() =>
-    targetHrefs.every((h) => loadedHrefs.has(h)) ? targetKey : ''
-  )
+
+  const areTargetSheetsActive = () => {
+    if (typeof document === 'undefined') return false
+    return targetHrefs.every((href) => {
+      const link = document.head.querySelector(`link[data-route-style="true"][href="${href}"]`)
+      return Boolean(link && link.sheet)
+    })
+  }
+
+  const [readyKey, setReadyKey] = useState(() => (areTargetSheetsActive() ? targetKey : ''))
 
   useLayoutEffect(() => {
     const hrefs = getStylesForPath(pathname)
@@ -57,7 +64,6 @@ export function useRouteStylesReady(pathname) {
       let link = existingMap.get(href)
       if (link) {
         document.head.appendChild(link)
-        if (link.sheet) loadedHrefs.add(href)
       } else {
         link = document.createElement('link')
         link.rel = 'stylesheet'
@@ -66,7 +72,9 @@ export function useRouteStylesReady(pathname) {
         document.head.appendChild(link)
       }
 
-      if (!loadedHrefs.has(href)) {
+      if (link.sheet) {
+        loadedHrefs.add(href)
+      } else {
         pending.push(
           new Promise((resolve) => {
             if (link.sheet) {
@@ -88,13 +96,17 @@ export function useRouteStylesReady(pathname) {
     })
 
     if (pending.length === 0) {
+      setReadyKey(key)
       window.dispatchEvent(new Event('resize'))
     } else {
       Promise.all(pending).then(() => {
-        if (!cancelled) {
-          setReadyKey(key)
-          window.dispatchEvent(new Event('resize'))
-        }
+        if (cancelled) return
+        requestAnimationFrame(() => {
+          if (!cancelled) {
+            setReadyKey(key)
+            window.dispatchEvent(new Event('resize'))
+          }
+        })
       })
     }
 
@@ -106,7 +118,7 @@ export function useRouteStylesReady(pathname) {
   // Prefetch common secondary stylesheets once idle so route switches are instantaneous
   useEffect(() => {
     const timer = setTimeout(() => {
-      const prefetchList = ['/legacy-css/reader.css', '/legacy-css/admin.css', '/legacy-css/components21st.css']
+      const prefetchList = ['/legacy-css/reader.css', '/legacy-css/profile.css', '/legacy-css/admin.css', '/legacy-css/components21st.css']
       prefetchList.forEach((href) => {
         if (loadedHrefs.has(href)) return
         if (!document.head.querySelector(`link[rel="prefetch"][href="${href}"]`)) {
@@ -121,7 +133,7 @@ export function useRouteStylesReady(pathname) {
     return () => clearTimeout(timer)
   }, [])
 
-  return readyKey === targetKey || targetHrefs.every((h) => loadedHrefs.has(h))
+  return readyKey === targetKey && areTargetSheetsActive()
 }
 
 const RouteStyles = ({ pathname }) => {

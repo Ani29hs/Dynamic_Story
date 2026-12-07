@@ -258,25 +258,29 @@ const incrementStoryViews = async (req, res) => {
             viewerId = `ip_${ip}`;
         }
 
-        const story = await Story.findOne(buildStoryIdFilter(id), "id views viewedBy");
-        if (!story) {
+        const updated = await Story.findOneAndUpdate(
+            {
+                ...buildStoryIdFilter(id),
+                viewedBy: { $ne: viewerId }
+            },
+            {
+                $addToSet: { viewedBy: viewerId },
+                $inc: { views: 1 }
+            },
+            { new: true, projection: "id views -_id" }
+        ).lean();
+
+        if (updated) {
+            cache.invalidatePrefix("stories:");
+            return res.status(200).json({ id: updated.id, views: updated.views || 1, isNewView: true });
+        }
+
+        const existing = await Story.findOne(buildStoryIdFilter(id), "id views -_id").lean();
+        if (!existing) {
             return res.status(404).json({ error: "Story not found" });
         }
 
-        if (!Array.isArray(story.viewedBy)) {
-            story.viewedBy = [];
-        }
-
-        // Only increment view if this user/ip has not viewed this story yet
-        if (story.viewedBy.includes(viewerId)) {
-            return res.status(200).json({ id: story.id, views: story.views || 0, isNewView: false });
-        }
-
-        story.viewedBy.push(viewerId);
-        story.views = (story.views || 0) + 1;
-        await story.save();
-        cache.invalidatePrefix("stories:");
-        return res.status(200).json({ id: story.id, views: story.views, isNewView: true });
+        return res.status(200).json({ id: existing.id, views: existing.views || 0, isNewView: false });
     } catch (error) {
         res.status(500).json({ error: error.message });
     }
