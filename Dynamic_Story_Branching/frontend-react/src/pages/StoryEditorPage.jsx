@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import axiosClient from '../api/axiosClient'
+import { invalidateCache } from '../api/queryCache'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 
@@ -56,7 +57,7 @@ const StoryEditorPage = () => {
         }
       } else if (fromPitch) {
         try {
-          const res = await axiosClient.get('/ReaderStories')
+          const res = await axiosClient.get(`/ReaderStories?id=${encodeURIComponent(fromPitch)}`)
           const found = (Array.isArray(res.data) ? res.data : []).find((p) => p.id === fromPitch)
           if (found) {
             setTitle(found.title || '')
@@ -93,6 +94,7 @@ const StoryEditorPage = () => {
           imageURL: imageURL.trim(),
         })
         setStory(res.data)
+        invalidateCache('/Stories')
         showToast('METADATA SAVED', 'Story metadata updated in MongoDB Atlas!', '💾')
       } else {
         const newId = `story_${Date.now()}`
@@ -108,6 +110,7 @@ const StoryEditorPage = () => {
           startNodeId: null,
         })
         setStory(res.data)
+        invalidateCache('/Stories')
         showToast('DRAFT CREATED', 'Story draft created! Now add scene nodes below.', '✨')
         navigate(`/admin/editor/${encodeURIComponent(res.data.id)}`, { replace: true })
       }
@@ -187,6 +190,7 @@ const StoryEditorPage = () => {
         startNodeId: updatedStartId,
       })
       setStory(res.data)
+      invalidateCache('/Stories')
       setNodeModalOpen(false)
       showToast('SCENE SAVED', 'Scene graph updated.', '🧩')
     } catch {
@@ -211,6 +215,7 @@ const StoryEditorPage = () => {
         startNodeId: updatedStartId,
       })
       setStory(res.data)
+      invalidateCache('/Stories')
       showToast('SCENE DELETED', 'Node removed from graph.', '🗑️')
     } catch {
       showToast('DELETE FAILED', 'Could not delete scene node.', '⚠️')
@@ -221,6 +226,7 @@ const StoryEditorPage = () => {
     try {
       const res = await axiosClient.patch(`/Stories/${story.id}`, { startNodeId: nodeId })
       setStory(res.data)
+      invalidateCache('/Stories')
       showToast('START NODE UPDATED', 'Entry scene updated!', '🚩')
     } catch {
       showToast('UPDATE FAILED', 'Could not update start node.', '⚠️')
@@ -246,6 +252,7 @@ const StoryEditorPage = () => {
     try {
       const res = await axiosClient.patch(`/Stories/${story.id}`, { nodes: updatedNodes })
       setStory(res.data)
+      invalidateCache('/Stories')
       setChoiceModalNodeId(null)
       setChoiceText('')
       setChoiceTargetId('')
@@ -264,6 +271,7 @@ const StoryEditorPage = () => {
     try {
       const res = await axiosClient.patch(`/Stories/${story.id}`, { nodes: updatedNodes })
       setStory(res.data)
+      invalidateCache('/Stories')
     } catch {
       showToast('DELETE FAILED', 'Could not remove choice.', '⚠️')
     }
@@ -281,6 +289,7 @@ const StoryEditorPage = () => {
     try {
       const res = await axiosClient.patch(`/Stories/${story.id}`, { status: 'published' })
       setStory(res.data)
+      invalidateCache('/Stories')
       showToast('PUBLISHED! 🎉', 'Story is now live in the Reader Story Library!', '🌐')
     } catch {
       showToast('PUBLISH FAILED', 'Could not publish story.', '⚠️')

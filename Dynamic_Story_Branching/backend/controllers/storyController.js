@@ -1,6 +1,17 @@
+const mongoose = require("mongoose");
 const Story = require("../models/Story");
+const cache = require("../utils/cache");
+const { stripMongoMeta } = require("../utils/leanHelper");
 
-// 1. GET ALL STORIES - Fetch all stories (with optional filters)
+function buildStoryIdFilter(id) {
+    const conds = [{ id: String(id) }];
+    if (mongoose.isValidObjectId(id)) {
+        conds.push({ _id: id });
+    }
+    return conds.length === 1 ? conds[0] : { $or: conds };
+}
+
+// 1. GET ALL STORIES - Fetch all stories (with optional filters, summary projection, pagination, and TTL cache)
 const getAllStories = async (req, res) => {
     try {
         const query = {};
@@ -13,12 +24,109 @@ const getAllStories = async (req, res) => {
             query.$or = [
                 { title: { $regex: new RegExp(req.query.search.trim(), "i") } },
                 { author: { $regex: new RegExp(req.query.search.trim(), "i") } },
-                { synopsis: { $regex: new RegExp(req.query.search.trim(), "i") } }
+                { description: { $regex: new RegExp(req.query.search.trim(), "i") } }
             ];
         }
 
-        const data = await Story.find(query).sort({ createdAt: -1 });
-        res.status(200).json(data);
+        const isSummary = req.query.summary === "true";
+        const isMinimalFields = req.query.fields === "id,title";
+        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+        const limit = Math.max(0, Math.min(100, parseInt(req.query.limit, 10) || 0));
+        const isPaginated = req.query.paginated === "true" && limit > 0;
+
+        const cacheKey = `stories:list:${JSON.stringify({
+            status: req.query.status || "",
+            id: req.query.id || "",
+            genre: req.query.genre || "",
+            search: req.query.search || "",
+            summary: isSummary,
+            fields: req.query.fields || "",
+            page: isPaginated ? page : 0,
+            limit: isPaginated ? limit : 0
+        })}`;
+
+        const cached = cache.get(cacheKey);
+        if (cached) {
+            return res.status(200).json(cached);
+        }
+
+        let resultPayload;
+
+        if (isMinimalFields) {
+            const rows = await Story.find(query, "id title status -_id").sort({ createdAt: -1 }).lean();
+            resultPayload = stripMongoMeta(rows);
+        } else if (isSummary) {
+            const pipeline = [
+                { $match: query },
+                { $sort: { createdAt: -1 } },
+                ...(isPaginated ? [{ $skip: (page - 1) * limit }, { $limit: limit }] : []),
+                {
+                    $project: {
+                        _id: 0,
+                        id: 1,
+                        title: 1,
+                        author: 1,
+                        genre: 1,
+                        status: 1,
+                        description: 1,
+                        imageURL: 1,
+                        coverImage: 1,
+                        startNodeId: 1,
+                        ratings: 1,
+                        views: 1,
+                        createdAt: 1,
+                        updatedAt: 1,
+                        sceneCount: { $size: { $ifNull: ["$nodes", []] } },
+                        nodes: {
+                            $map: {
+                                input: {
+                                    $filter: {
+                                        input: { $ifNull: ["$nodes", []] },
+                                        as: "n",
+                                        cond: { $eq: ["$$n.isEnding", true] }
+                                    }
+                                },
+                                as: "endNode",
+                                in: {
+                                    id: "$$endNode.id",
+                                    title: "$$endNode.title",
+                                    isEnding: "$$endNode.isEnding",
+                                    endingType: "$$endNode.endingType",
+                                    endingTeaser: "$$endNode.endingTeaser",
+                                    text: { $substrCP: [{ $ifNull: ["$$endNode.text", ""] }, 0, 180] }
+                                }
+                            }
+                        }
+                    }
+                }
+            ];
+
+            const [rows, total] = isPaginated
+                ? await Promise.all([Story.aggregate(pipeline), Story.countDocuments(query)])
+                : [await Story.aggregate(pipeline), 0];
+
+            resultPayload = isPaginated
+                ? { stories: rows, total, page, totalPages: Math.max(1, Math.ceil(total / limit)) }
+                : rows;
+        } else {
+            let dbQuery = Story.find(query, "-_id -__v").sort({ createdAt: -1 });
+            if (isPaginated) {
+                dbQuery = dbQuery.skip((page - 1) * limit).limit(limit);
+                const [rows, total] = await Promise.all([dbQuery.lean(), Story.countDocuments(query)]);
+                resultPayload = {
+                    stories: stripMongoMeta(rows),
+                    total,
+                    page,
+                    totalPages: Math.max(1, Math.ceil(total / limit))
+                };
+            } else {
+                const rows = await dbQuery.lean();
+                resultPayload = stripMongoMeta(rows);
+            }
+        }
+
+        cache.set(cacheKey, resultPayload, 45000);
+        res.status(200).json(resultPayload);
     } catch (error) {
         res.status(500).json({ error: error.message });
     }
@@ -28,12 +136,20 @@ const getAllStories = async (req, res) => {
 const getStoryById = async (req, res) => {
     try {
         const id = req.params.id;
-        const data = await Story.findOne({ id: String(id) });
+        const cacheKey = `stories:detail:${id}`;
+        const cached = cache.get(cacheKey);
+        if (cached) {
+            return res.status(200).json(cached);
+        }
+
+        const data = await Story.findOne(buildStoryIdFilter(id), "-_id -__v").lean();
 
         if (!data) {
             return res.status(404).json({ error: "Story not found" });
         }
-        res.status(200).json(data);
+        const cleaned = stripMongoMeta(data);
+        cache.set(cacheKey, cleaned, 45000);
+        res.status(200).json(cleaned);
     } catch (error) {
         res.status(500).json({ error: error.message });
     }
@@ -52,6 +168,8 @@ const createStory = async (req, res) => {
         }
 
         const data = await Story.create(storyData);
+        cache.invalidatePrefix("stories:");
+        cache.invalidatePrefix("reviews:featured");
         res.status(201).json(data);
     } catch (error) {
         res.status(400).json({ error: error.message });
@@ -77,6 +195,8 @@ const updateStory = async (req, res) => {
         if (!data) {
             return res.status(404).json({ error: "Story not found" });
         }
+        cache.invalidatePrefix("stories:");
+        cache.invalidatePrefix("reviews:featured");
         res.status(200).json(data);
     } catch (error) {
         res.status(400).json({ error: error.message });
@@ -98,6 +218,8 @@ const replaceStory = async (req, res) => {
             replaceData,
             { returnDocument: "after", upsert: true }
         );
+        cache.invalidatePrefix("stories:");
+        cache.invalidatePrefix("reviews:featured");
         res.status(200).json(data);
     } catch (error) {
         res.status(400).json({ error: error.message });
@@ -113,6 +235,9 @@ const deleteStory = async (req, res) => {
         if (!data) {
             return res.status(404).json({ error: "Story not found" });
         }
+        cache.invalidatePrefix("stories:");
+        cache.invalidatePrefix("reviews:");
+        cache.invalidatePrefix("comments:");
         res.status(200).json({ message: "Story deleted successfully", deletedId: id });
     } catch (error) {
         res.status(500).json({ error: error.message });
@@ -133,7 +258,7 @@ const incrementStoryViews = async (req, res) => {
             viewerId = `ip_${ip}`;
         }
 
-        const story = await Story.findOne({ $or: [{ id: String(id) }, { _id: (typeof id === 'string' && id.length === 24) ? id : null }] });
+        const story = await Story.findOne(buildStoryIdFilter(id), "id views viewedBy");
         if (!story) {
             return res.status(404).json({ error: "Story not found" });
         }
@@ -150,6 +275,7 @@ const incrementStoryViews = async (req, res) => {
         story.viewedBy.push(viewerId);
         story.views = (story.views || 0) + 1;
         await story.save();
+        cache.invalidatePrefix("stories:");
         return res.status(200).json({ id: story.id, views: story.views, isNewView: true });
     } catch (error) {
         res.status(500).json({ error: error.message });

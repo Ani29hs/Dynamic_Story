@@ -2,6 +2,7 @@ const path = require("path");
 require("dotenv").config({ path: path.join(__dirname, ".env") });
 const express = require("express");
 const cors = require("cors");
+const compression = require("compression");
 const connectDB = require("./config/db");
 
 // Import Routes
@@ -16,13 +17,32 @@ const commentRoutes = require("./Routes/commentRoutes");
 const app = express();
 
 // Global Middlewares
+app.use(compression({ threshold: 1024 }));
 app.use(cors({
     origin: "*",
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"]
+    allowedHeaders: ["Content-Type", "Authorization"],
+    exposedHeaders: ["X-Response-Time"]
 }));
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true, limit: "10mb" }));
+
+// Lightweight API performance telemetry (never logs tokens, passwords, or request bodies)
+app.use((req, res, next) => {
+    const start = performance.now();
+    const origEnd = res.end;
+    res.end = function (...args) {
+        const ms = Math.round(performance.now() - start);
+        if (!res.headersSent) {
+            res.setHeader("X-Response-Time", `${ms}ms`);
+        }
+        if (ms > 500) {
+            console.log(`⏱️ [SLOW] ${req.method} ${req.originalUrl.split("?")[0]} ${res.statusCode} (${ms}ms)`);
+        }
+        return origEnd.apply(this, args);
+    };
+    next();
+});
 
 // Health Check Endpoints
 app.get("/", (req, res) => {

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import axiosClient from '../api/axiosClient'
+import { clearAllCache } from '../api/queryCache'
 
 export const AuthContext = createContext(null)
 
@@ -13,11 +14,13 @@ export function AuthProvider({ children }) {
     }
   })
   const [token, setToken] = useState(() => localStorage.getItem('token'))
-  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem('token')))
+  // Optimistically avoid blocking initial render when cached user + token already exist
+  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem('token') && !localStorage.getItem('user')))
 
   const logout = () => {
     localStorage.removeItem('token')
     localStorage.removeItem('user')
+    clearAllCache()
     setToken(null)
     setUser(null)
   }

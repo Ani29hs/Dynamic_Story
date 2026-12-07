@@ -2,10 +2,13 @@ const crypto = require("crypto");
 const ReaderStory = require("../models/ReaderStory");
 const User = require("../models/User");
 
-// 1. GET PITCHES - Fetch reader pitches (supports filtering by submitter/status)
+const { stripMongoMeta } = require("../utils/leanHelper");
+
+// 1. GET PITCHES - Fetch reader pitches (supports filtering by id/submitter/status)
 const getPitches = async (req, res) => {
     try {
         const query = {};
+        if (req.query.id) query.id = String(req.query.id);
 
         // Role-Based Scoped Access:
         // If not Admin, strictly scope query to the authenticated user's own pitches
@@ -22,8 +25,8 @@ const getPitches = async (req, res) => {
 
         if (req.query.status) query.status = req.query.status;
 
-        const data = await ReaderStory.find(query).sort({ createdAt: -1 });
-        res.status(200).json(data);
+        const data = await ReaderStory.find(query, "-_id -__v").sort({ createdAt: -1 }).lean();
+        res.status(200).json(stripMongoMeta(data));
     } catch (error) {
         res.status(500).json({ error: error.message });
     }

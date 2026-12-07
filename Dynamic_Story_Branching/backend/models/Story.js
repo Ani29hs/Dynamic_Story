@@ -47,4 +47,7 @@ const StorySchema = new mongoose.Schema({
     }
 });
 
+StorySchema.index({ status: 1, createdAt: -1 });
+StorySchema.index({ createdAt: -1 });
+
 module.exports = mongoose.model('Story', StorySchema);

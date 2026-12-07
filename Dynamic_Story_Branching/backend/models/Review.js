@@ -21,4 +21,10 @@ const ReviewSchema = new mongoose.Schema({
     }
 });
 
+ReviewSchema.index({ storyId: 1, createdAt: -1 });
+ReviewSchema.index({ storyId: 1, rating: 1, createdAt: -1 });
+ReviewSchema.index({ storyId: 1, userId: 1 });
+ReviewSchema.index({ userId: 1 });
+ReviewSchema.index({ rating: 1, createdAt: -1 });
+
 module.exports = mongoose.model("Review", ReviewSchema);

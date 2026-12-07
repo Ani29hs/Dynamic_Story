@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import axiosClient from '../api/axiosClient'
+import { cachedGet } from '../api/queryCache'
 
 const PreviewPage = () => {
   const { storyId } = useParams()
@@ -22,26 +22,40 @@ const PreviewPage = () => {
   }
 
   useEffect(() => {
+    let cancelled = false
+    const controller = new AbortController()
     const load = async () => {
       try {
         setLoading(true)
         const [listRes, targetRes] = await Promise.allSettled([
-          axiosClient.get('/Stories'),
-          storyId ? axiosClient.get(`/Stories/${encodeURIComponent(storyId)}`) : Promise.resolve(null),
+          cachedGet('/Stories?fields=id,title', { ttlMs: 30000, signal: controller.signal }),
+          storyId
+            ? cachedGet(`/Stories/${encodeURIComponent(storyId)}`, { ttlMs: 30000, signal: controller.signal })
+            : Promise.resolve(null),
         ])
-        const list = listRes.status === 'fulfilled' && Array.isArray(listRes.value?.data) ? listRes.value.data : []
+        if (cancelled) return
+        const list = listRes.status === 'fulfilled' && Array.isArray(listRes.value) ? listRes.value : []
         setAllStories(list)
 
-        const target =
-          targetRes.status === 'fulfilled' && targetRes.value?.data
-            ? targetRes.value.data
-            : list.find((s) => String(s.id) === String(storyId)) || list[0] || null
-        activateStory(target)
+        let target = targetRes.status === 'fulfilled' && targetRes.value ? targetRes.value : null
+        if (!target && list[0]?.id) {
+          target = await cachedGet(`/Stories/${encodeURIComponent(list[0].id)}`, {
+            ttlMs: 30000,
+            signal: controller.signal,
+          })
+        }
+        if (!cancelled) activateStory(target)
+      } catch {
+        // ignore abort
       } finally {
-        setLoading(false)
+        if (!cancelled) setLoading(false)
       }
     }
     load()
+    return () => {
+      cancelled = true
+      controller.abort()
+    }
   }, [storyId])
 
   const pickChoice = (choice) => {
@@ -119,12 +133,10 @@ const PreviewPage = () => {
                 <select
                   aria-label="Preview Story"
                   value={story.id}
-                  onChange={(e) => {
+                  onChange={async (e) => {
                     const nextId = e.target.value
-                    const found = allStories.find((s) => String(s.id) === String(nextId))
-                    if (found) {
-                      activateStory(found)
-                      navigate(`/admin/preview/${encodeURIComponent(found.id)}`, { replace: true })
+                    if (nextId) {
+                      navigate(`/admin/preview/${encodeURIComponent(nextId)}`, { replace: true })
                     }
                   }}
                   style={{ padding: '7px 18px', border: '2.5px solid #000', borderRadius: '100px', fontWeight: 800, fontSize: '13px', background: '#eff6ff', color: '#0f172a', cursor: 'pointer', outline: 'none', boxShadow: '2px 2px 0px #000' }}

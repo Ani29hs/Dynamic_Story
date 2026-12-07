@@ -23,4 +23,8 @@ const CommentSchema = new mongoose.Schema({
     }
 });
 
+CommentSchema.index({ storyId: 1, createdAt: 1 });
+CommentSchema.index({ userId: 1 });
+CommentSchema.index({ createdAt: -1 });
+
 module.exports = mongoose.model("Comment", CommentSchema);

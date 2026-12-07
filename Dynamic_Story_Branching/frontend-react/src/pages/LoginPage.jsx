@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { runWithLottie } from '../utils/scriptLoader'
 
 const LoginPage = () => {
   const { login, user, token } = useAuth()
@@ -22,8 +23,9 @@ const LoginPage = () => {
   }, [token, user, navigate])
 
   useEffect(() => {
-    if (lottieRef.current && window.lottie) {
-      const anim = window.lottie.loadAnimation({
+    return runWithLottie((lottie) => {
+      if (!lottieRef.current) return null
+      const anim = lottie.loadAnimation({
         container: lottieRef.current,
         renderer: 'svg',
         loop: true,
@@ -31,7 +33,7 @@ const LoginPage = () => {
         path: '/lottie/Welcome.json',
       })
       return () => anim.destroy()
-    }
+    })
   }, [])
 
   useEffect(() => {

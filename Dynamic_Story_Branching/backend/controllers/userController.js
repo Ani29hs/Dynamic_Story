@@ -2,7 +2,7 @@ const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const User = require("../models/User");
 
-// 1. GET ALL USERS - Query users with optional filters (email, role, id)
+// 1. GET ALL USERS - Query users with optional filters (never expose password hashes)
 const getUsers = async (req, res) => {
     try {
         const query = {};
@@ -10,14 +10,14 @@ const getUsers = async (req, res) => {
         if (req.query.role) query.role = req.query.role;
         if (req.query.id) query.id = String(req.query.id);
 
-        const data = await User.find(query);
+        const data = await User.find(query, "-password -__v -_id").lean();
         res.status(200).json(data);
     } catch (error) {
         res.status(500).json({ error: error.message });
     }
 };
 
-// 2. GET SINGLE USER - Fetch user by ID
+// 2. GET SINGLE USER - Fetch user by ID (never expose password hash)
 const getUserById = async (req, res) => {
     try {
         const id = req.params.id;
@@ -26,7 +26,7 @@ const getUserById = async (req, res) => {
         if (mongoose.isValidObjectId(id)) {
             query.$or.push({ _id: id });
         }
-        const data = await User.findOne(query);
+        const data = await User.findOne(query, "-password -__v -_id").lean();
 
         if (!data) {
             return res.status(404).json({ error: "User not found" });

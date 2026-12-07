@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const User = require("../models/User");
 const Comment = require("../models/Comment");
 const Review = require("../models/Review");
+const cache = require("../utils/cache");
 
 const SECRET_KEY = process.env.SECRET_KEY || "PASSKEY";
 
@@ -75,7 +76,7 @@ const login = async (req, res) => {
         }
 
         const normalizedEmail = String(email).toLowerCase().trim();
-        const user = await User.findOne({ email: normalizedEmail });
+        const user = await User.findOne({ email: normalizedEmail }).lean();
         if (!user) {
             return res.status(404).json({ message: "Email does not exist" });
         }
@@ -87,8 +88,8 @@ const login = async (req, res) => {
         } else {
             isMatch = (user.password === password);
             if (isMatch) {
-                user.password = await bcrypt.hash(password, 10);
-                await user.save();
+                const upgradedHash = await bcrypt.hash(password, 10);
+                await User.updateOne({ id: user.id }, { $set: { password: upgradedHash } });
             }
         }
 
@@ -132,11 +133,15 @@ const login = async (req, res) => {
 const getProfile = async (req, res) => {
     try {
         const mongoose = require("mongoose");
-        const query = { $or: [{ id: String(req.user.id) }] };
-        if (req.user.email) query.$or.push({ email: String(req.user.email).toLowerCase() });
-        if (mongoose.isValidObjectId(req.user.id)) query.$or.push({ _id: req.user.id });
-
-        const user = await User.findOne(query);
+        let user = await User.findOne({ id: String(req.user.id) }, "-password -__v -_id").lean();
+        if (!user) {
+            const fallbackOr = [];
+            if (req.user.email) fallbackOr.push({ email: String(req.user.email).toLowerCase() });
+            if (mongoose.isValidObjectId(req.user.id)) fallbackOr.push({ _id: req.user.id });
+            if (fallbackOr.length > 0) {
+                user = await User.findOne({ $or: fallbackOr }, "-password -__v -_id").lean();
+            }
+        }
         if (!user) {
             return res.status(404).json({ message: "User not found" });
         }
@@ -197,6 +202,8 @@ const updateProfile = async (req, res) => {
                 Comment.updateMany({ userId: String(user.id) }, { userAvatar: user.avatar, username: user.name }),
                 Review.updateMany({ userId: String(user.id) }, { userAvatar: user.avatar, username: user.name })
             ]);
+            cache.invalidatePrefix("reviews:");
+            cache.invalidatePrefix("comments:");
         } catch (syncErr) {
             console.warn("Avatar comment/review sync notice:", syncErr.message);
         }

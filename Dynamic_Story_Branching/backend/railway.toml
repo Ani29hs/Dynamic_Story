@@ -3,5 +3,5 @@ builder = "nixpacks"
 
 [deploy]
 startCommand = "npm start"
-healthcheckPath = "/Users"
+healthcheckPath = "/health"
 healthcheckTimeout = 30

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import axiosClient from '../api/axiosClient'
+import { cachedGet, invalidateCache } from '../api/queryCache'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { calculateRatingStats } from '../utils/storyHelpers'
@@ -20,11 +21,11 @@ const AdminDashboardPage = () => {
   const [commentDrafts, setCommentDrafts] = useState({})
   const [selectedStoryFilter, setSelectedStoryFilter] = useState('all')
 
-  const fetchStories = async () => {
+  const fetchStories = async (force = false) => {
     try {
       setLoading(true)
-      const res = await axiosClient.get('/Stories')
-      setStories(Array.isArray(res.data) ? res.data : [])
+      const data = await cachedGet('/Stories?summary=true', { ttlMs: 30000, force })
+      setStories(Array.isArray(data) ? data : [])
     } catch {
       showToast('LOAD FAILED', 'Could not fetch stories.', '⚠️')
     } finally {
@@ -32,10 +33,10 @@ const AdminDashboardPage = () => {
     }
   }
 
-  const fetchPitches = async () => {
+  const fetchPitches = async (force = false) => {
     try {
-      const res = await axiosClient.get('/ReaderStories')
-      const raw = Array.isArray(res.data) ? res.data : []
+      const resData = await cachedGet('/ReaderStories', { ttlMs: 25000, force })
+      const raw = Array.isArray(resData) ? resData : []
       const visible = raw.filter((p) => !p.adminHidden)
       setPitches(visible)
       const drafts = {}
@@ -48,14 +49,14 @@ const AdminDashboardPage = () => {
     }
   }
 
-  const fetchReviewsAndComments = async () => {
+  const fetchReviewsAndComments = async (force = false) => {
     try {
-      const [revRes, comRes] = await Promise.all([
-        axiosClient.get('/Reviews'),
-        axiosClient.get('/Comments'),
+      const [revData, comData] = await Promise.all([
+        cachedGet('/Reviews', { ttlMs: 20000, force }),
+        cachedGet('/Comments', { ttlMs: 20000, force }),
       ])
-      setReviews(Array.isArray(revRes.data) ? revRes.data : [])
-      setComments(Array.isArray(comRes.data) ? comRes.data : [])
+      setReviews(Array.isArray(revData) ? revData : [])
+      setComments(Array.isArray(comData) ? comData : [])
     } catch {
       // keep empty on error
     }
@@ -71,6 +72,8 @@ const AdminDashboardPage = () => {
     if (!window.confirm('Delete this reader review?')) return
     try {
       await axiosClient.delete(`/Reviews/${reviewId}`)
+      invalidateCache('/Reviews')
+      invalidateCache('/Stories')
       setReviews((prev) => prev.filter((r) => r.id !== reviewId))
       showToast('REVIEW DELETED', 'Reader review removed.', '🗑️')
     } catch {
@@ -82,6 +85,7 @@ const AdminDashboardPage = () => {
     if (!window.confirm('Delete this community comment?')) return
     try {
       await axiosClient.delete(`/Comments/${commentId}`)
+      invalidateCache('/Comments')
       setComments((prev) => prev.filter((c) => c.id !== commentId))
       showToast('COMMENT DELETED', 'Community comment removed.', '🗑️')
     } catch {
@@ -93,6 +97,7 @@ const AdminDashboardPage = () => {
     if (!window.confirm('Are you sure you want to delete this story?')) return
     try {
       await axiosClient.delete(`/Stories/${storyId}`)
+      invalidateCache('/Stories')
       setStories((prev) => prev.filter((s) => s.id !== storyId))
       showToast('STORY DELETED', 'Story permanently removed from MongoDB Atlas.', '🗑️')
     } catch {
@@ -187,7 +192,8 @@ const AdminDashboardPage = () => {
 
     try {
       await axiosClient.post('/Stories', sampleStory)
-      await fetchStories()
+      invalidateCache('/Stories')
+      await fetchStories(true)
       showToast('SAMPLE RESTORED 📚', 'The Lost Kingdom restored successfully!', '✨')
     } catch {
       showToast('RESTORE FAILED', 'Could not restore sample story.', '⚠️')
@@ -200,7 +206,8 @@ const AdminDashboardPage = () => {
         status,
         adminComment: commentDrafts[pitchId] || '',
       })
-      await fetchPitches()
+      invalidateCache('/ReaderStories')
+      await fetchPitches(true)
       showToast(
         status === 'approved' ? 'PITCH APPROVED ✅' : 'PITCH REJECTED ❌',
         status === 'approved' ? 'Reader awarded +30 XP!' : 'Pitch marked as rejected.',
@@ -216,6 +223,7 @@ const AdminDashboardPage = () => {
       await axiosClient.patch(`/ReaderStories/${pitchId}`, {
         adminComment: commentDrafts[pitchId] || '',
       })
+      invalidateCache('/ReaderStories')
       showToast('COMMENT SAVED', 'Admin feedback saved to MongoDB.', '💬')
     } catch {
       showToast('SAVE FAILED', 'Could not save admin comment.', '⚠️')
@@ -226,6 +234,7 @@ const AdminDashboardPage = () => {
     if (!window.confirm('Remove this pitch from your admin queue?')) return
     try {
       await axiosClient.patch(`/ReaderStories/${pitchId}`, { adminHidden: true })
+      invalidateCache('/ReaderStories')
       setPitches((prev) => prev.filter((p) => p.id !== pitchId))
       showToast('PITCH HIDDEN', 'Removed from active moderation queue.', '🗑️')
     } catch {
@@ -317,7 +326,18 @@ const AdminDashboardPage = () => {
         {activeTab === 'stories' && (
           <section id="storiesContainer" className="stories-container">
           {loading ? (
-            <p style={{ fontWeight: 700 }}>Loading stories...</p>
+            [1, 2, 3].map((n) => (
+              <div
+                key={n}
+                className="story-card"
+                aria-busy="true"
+                style={{ minHeight: '360px', padding: '18px', background: '#f8fafc', opacity: 0.78 }}
+              >
+                <div style={{ height: '180px', background: '#e2e8f0', borderRadius: '14px', border: '2px solid #000', marginBottom: '16px' }} />
+                <div style={{ height: '24px', width: '75%', background: '#e2e8f0', borderRadius: '8px', marginBottom: '10px' }} />
+                <div style={{ height: '48px', width: '100%', background: '#e2e8f0', borderRadius: '8px' }} />
+              </div>
+            ))
           ) : stories.length === 0 ? (
             <div
               className="empty-state"
@@ -360,6 +380,8 @@ const AdminDashboardPage = () => {
                         'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=800&q=80'
                       }
                       alt={element.title}
+                      loading="lazy"
+                      decoding="async"
                     />
                     <div className="story-image-hover-views">
                       <span>👁️ {(element.views || 0).toLocaleString()} VIEWS</span>
@@ -405,7 +427,7 @@ const AdminDashboardPage = () => {
                         <rect x="3" y="14" width="7" height="7" />
                       </svg>
                       <span>
-                        <strong>{nodes.length}</strong> SCENES &bull;{' '}
+                        <strong>{element.sceneCount ?? nodes.length}</strong> SCENES &bull;{' '}
                         <strong>{nodes.filter((n) => n.isEnding).length}</strong> ENDINGS
                       </span>
                     </div>

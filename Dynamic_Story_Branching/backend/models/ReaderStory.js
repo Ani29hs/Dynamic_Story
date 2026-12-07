@@ -26,4 +26,9 @@ const ReaderStorySchema = new mongoose.Schema({
     }
 });
 
+ReaderStorySchema.index({ submittedById: 1, createdAt: -1 });
+ReaderStorySchema.index({ authorId: 1, createdAt: -1 });
+ReaderStorySchema.index({ status: 1, createdAt: -1 });
+ReaderStorySchema.index({ createdAt: -1 });
+
 module.exports = mongoose.model('ReaderStory', ReaderStorySchema);

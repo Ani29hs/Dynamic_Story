@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import axiosClient from '../api/axiosClient'
+import { cachedGet, invalidateCache } from '../api/queryCache'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { calculateRatingStats } from '../utils/storyHelpers'
@@ -95,13 +96,12 @@ const StoriesPage = () => {
   const [myPitches, setMyPitches] = useState([])
   const [pitchesLoading, setPitchesLoading] = useState(false)
 
-  const fetchStories = async () => {
+  const fetchStories = async (force = false) => {
     try {
       setLoading(true)
       setError('')
-      const res = await axiosClient.get('/Stories')
-      const all = Array.isArray(res.data) ? res.data : []
-      setStories(all.filter((s) => s.status === 'published'))
+      const all = await cachedGet('/Stories?status=published&summary=true', { ttlMs: 45000, force })
+      setStories(Array.isArray(all) ? all.filter((s) => s.status === 'published') : [])
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Failed to load stories')
     } finally {
@@ -109,11 +109,11 @@ const StoriesPage = () => {
     }
   }
 
-  const fetchMyPitches = async () => {
+  const fetchMyPitches = async (force = false) => {
     try {
       setPitchesLoading(true)
-      const res = await axiosClient.get('/ReaderStories')
-      setMyPitches(Array.isArray(res.data) ? res.data : [])
+      const data = await cachedGet('/ReaderStories', { ttlMs: 30000, force })
+      setMyPitches(Array.isArray(data) ? data : [])
     } catch {
       setMyPitches([])
     } finally {
@@ -180,6 +180,7 @@ const StoriesPage = () => {
         showToast('PITCH SUBMITTED! 📝', 'Your story pitch has been sent to the admin for review!', '📝')
       }
 
+      invalidateCache('/ReaderStories')
       setPitchTitle('')
       setPitchDesc('')
       setActiveTab('mypitches')
@@ -194,6 +195,7 @@ const StoriesPage = () => {
     if (!window.confirm('Are you sure you want to delete this pitch?')) return
     try {
       await axiosClient.delete(`/ReaderStories/${pitchId}`)
+      invalidateCache('/ReaderStories')
       setMyPitches((prev) => prev.filter((p) => p.id !== pitchId))
       showToast('PITCH DELETED', 'Your story pitch was removed.', '🗑️')
     } catch {
@@ -302,12 +304,27 @@ const StoriesPage = () => {
         {activeTab === 'library' && (
           <section>
 
-            {loading && <p style={{ fontWeight: 800 }}>Loading published stories...</p>}
+            {loading && (
+              <div className="stories-container" aria-busy="true" aria-label="Loading published stories">
+                {[1, 2, 3].map((n) => (
+                  <div
+                    key={n}
+                    className="dynamic-story-card"
+                    style={{ minHeight: '380px', padding: '18px', background: '#f8fafc', opacity: 0.78 }}
+                  >
+                    <div style={{ height: '180px', background: '#e2e8f0', borderRadius: '14px', border: '2px solid #000', marginBottom: '16px' }} />
+                    <div style={{ height: '24px', width: '75%', background: '#e2e8f0', borderRadius: '8px', marginBottom: '10px' }} />
+                    <div style={{ height: '14px', width: '50%', background: '#e2e8f0', borderRadius: '6px', marginBottom: '16px' }} />
+                    <div style={{ height: '48px', width: '100%', background: '#e2e8f0', borderRadius: '8px' }} />
+                  </div>
+                ))}
+              </div>
+            )}
 
             {!loading && error && (
               <div style={{ background: '#fee2e2', border: '3px solid #000', borderRadius: '20px', padding: '24px', textAlign: 'center' }}>
                 <p style={{ fontWeight: 800, marginBottom: '12px' }}>⚠️ {error}</p>
-                <button type="button" className="primary-btn" onClick={fetchStories}>
+                <button type="button" className="primary-btn" onClick={() => fetchStories(true)}>
                   🔄 Retry
                 </button>
               </div>
@@ -387,7 +404,7 @@ const StoriesPage = () => {
 
                         <div className="card-hud-bottom">
                           <span className="hud-scenes-pill">
-                            <span>{nodes.length} SCENES</span>
+                            <span>{story.sceneCount ?? nodes.length} SCENES</span>
                           </span>
                         </div>
                       </div>
@@ -956,7 +973,7 @@ const StoriesPage = () => {
                     <div>
                       <div className="detail-stats-grid">
                         <div className="detail-stat-box yellow">
-                          <div className="detail-stat-num">{nodes.length}</div>
+                          <div className="detail-stat-num">{selectedStory.sceneCount ?? nodes.length}</div>
                           <div className="detail-stat-label">SCENES / NODES</div>
                         </div>
                         <div className="detail-stat-box green">

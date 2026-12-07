@@ -1,7 +1,8 @@
 const crypto = require("crypto");
 const StorySession = require("../models/StorySession");
+const { stripMongoMeta } = require("../utils/leanHelper");
 
-// 1. GET ALL SESSIONS - Query reading sessions by userId / storyId
+// 1. GET ALL SESSIONS - Query reading sessions by userId / storyId (with optional summary projection)
 const getSessions = async (req, res) => {
     try {
         const query = {};
@@ -9,8 +10,13 @@ const getSessions = async (req, res) => {
         if (req.query.storyId) query.storyId = String(req.query.storyId);
         if (req.query.id) query.id = String(req.query.id);
 
-        const data = await StorySession.find(query);
-        res.status(200).json(data);
+        const projection =
+            req.query.fields === "activity"
+                ? "id storyId createdAt updatedAt -_id"
+                : "-_id -__v";
+
+        const data = await StorySession.find(query, projection).lean();
+        res.status(200).json(stripMongoMeta(data));
     } catch (error) {
         res.status(500).json({ error: error.message });
     }
@@ -21,12 +27,12 @@ const getSessions = async (req, res) => {
 const getSessionById = async (req, res) => {
     try {
         const id = req.params.id;
-        const data = await StorySession.findOne({ id: String(id) });
+        const data = await StorySession.findOne({ id: String(id) }, "-_id -__v").lean();
 
         if (!data) {
             return res.status(404).json({ error: "Session not found" });
         }
-        res.status(200).json(data);
+        res.status(200).json(stripMongoMeta(data));
     } catch (error) {
         res.status(500).json({ error: error.message });
     }

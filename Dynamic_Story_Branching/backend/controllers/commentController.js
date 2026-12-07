@@ -1,23 +1,59 @@
 const Comment = require("../models/Comment");
 const User = require("../models/User");
+const cache = require("../utils/cache");
+const { stripMongoMeta } = require("../utils/leanHelper");
 
 // 1. GET COMMENTS - Fetch comments for a story (hierarchical with replies) or all for admin
 const getComments = async (req, res) => {
     try {
-        const { storyId } = req.query;
+        const { storyId, userId, countOnly } = req.query;
 
-        // Admin: fetch all comments flat
+        // Fast user comment count query for ProfilePage
+        if (!storyId && userId && countOnly === "true") {
+            const count = await Comment.countDocuments({ userId: String(userId) });
+            return res.status(200).json({ count });
+        }
+
+        // Admin: fetch all comments flat (with optional userId / limit)
         if (!storyId) {
-            const allComments = await Comment.find({}).sort({ createdAt: -1 });
+            const filter = {};
+            if (userId) filter.userId = String(userId);
+            const limit = Math.max(0, Math.min(200, parseInt(req.query.limit, 10) || 0));
+
+            const adminCacheKey = !userId && !limit ? "comments:all" : null;
+            if (adminCacheKey) {
+                const cached = cache.get(adminCacheKey);
+                if (cached) return res.status(200).json(cached);
+            }
+
+            let q = Comment.find(filter, "-_id -__v").sort({ createdAt: -1 });
+            if (limit > 0) q = q.limit(limit);
+            const allComments = stripMongoMeta(await q.lean());
+
+            if (adminCacheKey) cache.set(adminCacheKey, allComments, 20000);
             return res.status(200).json(allComments);
         }
 
+        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+        const limit = Math.max(0, Math.min(100, parseInt(req.query.limit, 10) || 0));
+        const cacheKey = `comments:story:${storyId}:p${limit ? page : "all"}:l${limit}`;
+
+        const cached = cache.get(cacheKey);
+        if (cached) {
+            res.set("Cache-Control", "public, max-age=15");
+            return res.status(200).json(cached);
+        }
+
         // Fetch all comments and replies for this story
-        const comments = await Comment.find({ storyId: String(storyId) }).sort({ createdAt: 1 });
+        const comments = stripMongoMeta(
+            await Comment.find({ storyId: String(storyId) }, "-_id -__v").sort({ createdAt: 1 }).lean()
+        );
 
         // Lookup latest avatars and display names for all comment authors
         const userIds = [...new Set(comments.map(c => c.userId).filter(Boolean))];
-        const users = await User.find({ id: { $in: userIds } }, 'id name avatar');
+        const users = userIds.length
+            ? await User.find({ id: { $in: userIds } }, 'id name avatar -_id').lean()
+            : [];
         const userMap = {};
         users.forEach(u => {
             if (u && u.id) userMap[String(u.id)] = u;
@@ -27,8 +63,7 @@ const getComments = async (req, res) => {
         const rootComments = [];
         const repliesMap = {};
 
-        comments.forEach(c => {
-            const obj = typeof c.toJSON === "function" ? c.toJSON() : c.toObject();
+        comments.forEach(obj => {
             if (obj.userId && userMap[String(obj.userId)]) {
                 const u = userMap[String(obj.userId)];
                 if (u.avatar) obj.userAvatar = u.avatar;
@@ -53,10 +88,21 @@ const getComments = async (req, res) => {
         // Most recent root comments first
         rootComments.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
-        res.status(200).json({
-            total: comments.length,
-            comments: rootComments
-        });
+        let pagedRoots = rootComments;
+        let hasMore = false;
+        if (limit > 0) {
+            const startIdx = (page - 1) * limit;
+            pagedRoots = rootComments.slice(startIdx, startIdx + limit);
+            hasMore = startIdx + pagedRoots.length < rootComments.length;
+        }
+
+        const payload = limit > 0
+            ? { total: comments.length, totalRoots: rootComments.length, hasMore, comments: pagedRoots }
+            : { total: comments.length, comments: rootComments };
+
+        cache.set(cacheKey, payload, 20000);
+        res.set("Cache-Control", "public, max-age=15");
+        res.status(200).json(payload);
     } catch (error) {
         res.status(500).json({ error: error.message });
     }
@@ -78,9 +124,8 @@ const createComment = async (req, res) => {
         let username = req.user ? (req.user.name || req.user.username) : (req.body.username || "Reader");
         let userAvatar = req.body.userAvatar || (req.user && req.user.avatar) || "";
 
-        // Lookup latest avatar in User collection if not in body
         if ((!userAvatar || userAvatar === "") && userId && userId !== "anonymous") {
-            const userDoc = await User.findOne({ id: userId });
+            const userDoc = await User.findOne({ id: userId }, "name avatar -_id").lean();
             if (userDoc) {
                 if (userDoc.avatar) userAvatar = userDoc.avatar;
                 if (userDoc.name) username = userDoc.name;
@@ -101,6 +146,7 @@ const createComment = async (req, res) => {
             isEdited: false
         });
 
+        cache.invalidatePrefix("comments:");
         res.status(201).json(newComment);
     } catch (error) {
         res.status(500).json({ error: error.message });
@@ -130,16 +176,15 @@ const likeComment = async (req, res) => {
         let isLiked = false;
 
         if (index > -1) {
-            // Already liked -> unlike
             comment.likes.splice(index, 1);
             isLiked = false;
         } else {
-            // Not liked -> like
             comment.likes.push(userId);
             isLiked = true;
         }
 
         await comment.save();
+        cache.invalidatePrefix("comments:");
 
         res.status(200).json({
             id: comment.id,
@@ -167,7 +212,7 @@ const updateComment = async (req, res) => {
         }
 
         const currentUserId = req.user ? String(req.user.id) : null;
-        const isAdmin = req.user && req.user.role === "admin";
+        const isAdmin = req.user && String(req.user.role).toLowerCase() === "admin";
 
         if (!isAdmin && currentUserId !== String(comment.userId)) {
             return res.status(403).json({ error: "You can only edit your own comments" });
@@ -177,6 +222,7 @@ const updateComment = async (req, res) => {
         comment.isEdited = true;
         comment.updatedAt = new Date();
         await comment.save();
+        cache.invalidatePrefix("comments:");
 
         res.status(200).json(comment);
     } catch (error) {
@@ -201,7 +247,6 @@ const deleteComment = async (req, res) => {
             return res.status(403).json({ error: "You can only delete your own comments" });
         }
 
-        // Delete parent comment and cascade delete its replies
         await Comment.deleteMany({
             $or: [
                 { id: String(id) },
@@ -209,6 +254,7 @@ const deleteComment = async (req, res) => {
             ]
         });
 
+        cache.invalidatePrefix("comments:");
         res.status(200).json({ message: "Comment deleted successfully", deletedId: id });
     } catch (error) {
         res.status(500).json({ error: error.message });

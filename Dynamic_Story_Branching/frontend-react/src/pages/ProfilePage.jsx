@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import axiosClient from '../api/axiosClient'
+import { cachedGet } from '../api/queryCache'
 import SkylineCanvas from '../components/SkylineCanvas'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
@@ -100,10 +101,11 @@ const ProfilePage = () => {
   }, [user])
 
   useEffect(() => {
-    const loadActivity = async () => {
-      const uid = user?.id ? String(user.id) : ''
-      let log = {}
+    const uid = user?.id ? String(user.id) : ''
+    let cancelled = false
 
+    const loadAllProfileStats = async () => {
+      let log = {}
       try {
         const userLog = uid ? localStorage.getItem(`story_reading_activity_log_${uid}`) : null
         if (userLog) log = JSON.parse(userLog)
@@ -112,24 +114,33 @@ const ProfilePage = () => {
       }
 
       if (uid) {
-        try {
-          const res = await axiosClient.get(`/StorySessions?userId=${encodeURIComponent(uid)}`)
-          const sessions = Array.isArray(res.data) ? res.data : []
-          if (sessions.length > 0) {
-            const storiesPerDate = {}
-            for (const s of sessions) {
-              const sDate = getLocalDateStr(s.updatedAt || s.createdAt || Date.now())
-              if (!storiesPerDate[sDate]) storiesPerDate[sDate] = new Set()
-              if (s.storyId) storiesPerDate[sDate].add(String(s.storyId))
-            }
-            const nextLog = {}
-            for (const [dateKey, setObj] of Object.entries(storiesPerDate)) {
-              nextLog[dateKey] = setObj.size
-            }
-            log = nextLog
+        const [sessRes, revRes, comRes] = await Promise.allSettled([
+          cachedGet(`/StorySessions?userId=${encodeURIComponent(uid)}&fields=activity`, { ttlMs: 30000 }),
+          cachedGet(`/Reviews?userId=${encodeURIComponent(uid)}&countOnly=true`, { ttlMs: 30000 }),
+          cachedGet(`/Comments?userId=${encodeURIComponent(uid)}&countOnly=true`, { ttlMs: 30000 }),
+        ])
+
+        if (cancelled) return
+
+        if (sessRes.status === 'fulfilled' && Array.isArray(sessRes.value) && sessRes.value.length > 0) {
+          const storiesPerDate = {}
+          for (const s of sessRes.value) {
+            const sDate = getLocalDateStr(s.updatedAt || s.createdAt || Date.now())
+            if (!storiesPerDate[sDate]) storiesPerDate[sDate] = new Set()
+            if (s.storyId) storiesPerDate[sDate].add(String(s.storyId))
           }
-        } catch {
-          // Keep cached log
+          const nextLog = {}
+          for (const [dateKey, setObj] of Object.entries(storiesPerDate)) {
+            nextLog[dateKey] = setObj.size
+          }
+          log = nextLog
+        }
+
+        if (revRes.status === 'fulfilled' && typeof revRes.value?.count === 'number') {
+          setReviewsCount(revRes.value.count)
+        }
+        if (comRes.status === 'fulfilled' && typeof comRes.value?.count === 'number') {
+          setCommentsCount(comRes.value.count)
         }
       }
 
@@ -141,29 +152,13 @@ const ProfilePage = () => {
         const dateKey = new Date(endMidnightMs - i * 86400000).toISOString().slice(0, 10)
         list.push({ date: dateKey, count: Number(log[dateKey] || 0) })
       }
-      setActivityData(list)
+      if (!cancelled) setActivityData(list)
     }
 
-    loadActivity()
-
-    const loadCommunityCounts = async () => {
-      if (!user?.id) return
-      try {
-        const [revRes, comRes] = await Promise.allSettled([
-          axiosClient.get('/Reviews'),
-          axiosClient.get('/Comments'),
-        ])
-        if (revRes.status === 'fulfilled' && Array.isArray(revRes.value.data)) {
-          setReviewsCount(revRes.value.data.filter((r) => String(r.userId) === String(user.id)).length)
-        }
-        if (comRes.status === 'fulfilled' && Array.isArray(comRes.value.data)) {
-          setCommentsCount(comRes.value.data.filter((c) => String(c.userId) === String(user.id)).length)
-        }
-      } catch {
-        // ignore
-      }
+    loadAllProfileStats()
+    return () => {
+      cancelled = true
     }
-    loadCommunityCounts()
   }, [user?.id, todayStr])
 
   const handlePhotoUpload = (e) => {

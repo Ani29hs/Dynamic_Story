@@ -30,8 +30,22 @@ const RouteStyles = () => {
   const { pathname } = useLocation()
 
   useEffect(() => {
-    const hrefs = getStylesForPath(pathname)
-    let remaining = hrefs.length
+    const targetHrefs = getStylesForPath(pathname)
+    const targetSet = new Set(targetHrefs)
+    const existingLinks = Array.from(document.head.querySelectorAll('link[data-route-style="true"]'))
+    const existingMap = new Map()
+
+    existingLinks.forEach((link) => {
+      const href = link.getAttribute('href')
+      if (!targetSet.has(href)) {
+        if (link.parentNode) link.parentNode.removeChild(link)
+      } else {
+        existingMap.set(href, link)
+      }
+    })
+
+    const newlyAdded = targetHrefs.filter((href) => !existingMap.has(href))
+    let remaining = newlyAdded.length
 
     const notifyLoaded = () => {
       remaining -= 1
@@ -40,7 +54,12 @@ const RouteStyles = () => {
       }
     }
 
-    const links = hrefs.map((href) => {
+    targetHrefs.forEach((href) => {
+      if (existingMap.has(href)) {
+        // Re-append existing link so cascade order always matches targetHrefs without re-fetching
+        document.head.appendChild(existingMap.get(href))
+        return
+      }
       const link = document.createElement('link')
       link.rel = 'stylesheet'
       link.href = href
@@ -48,13 +67,10 @@ const RouteStyles = () => {
       link.addEventListener('load', notifyLoaded, { once: true })
       link.addEventListener('error', notifyLoaded, { once: true })
       document.head.appendChild(link)
-      return link
     })
 
-    return () => {
-      links.forEach((link) => {
-        if (link.parentNode) link.parentNode.removeChild(link)
-      })
+    if (newlyAdded.length === 0) {
+      window.dispatchEvent(new Event('resize'))
     }
   }, [pathname])
 

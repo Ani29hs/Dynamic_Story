@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import axiosClient from '../api/axiosClient'
+import { cachedGet, invalidateCache } from '../api/queryCache'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 
@@ -57,6 +58,8 @@ function AvatarBadge({ name, avatar, extraClass = '' }) {
         <img
           src={avatar}
           alt={name || 'Avatar'}
+          loading="lazy"
+          decoding="async"
           style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
           onError={() => setImgFailed(true)}
         />
@@ -116,7 +119,9 @@ const ReviewsComments = ({ storyId }) => {
   const [inlineReviewText, setInlineReviewText] = useState('')
 
   // Comments state
-  const [commentsData, setCommentsData] = useState({ total: 0, comments: [] })
+  const [commentsData, setCommentsData] = useState({ total: 0, comments: [], hasMore: false })
+  const [commentPage, setCommentPage] = useState(1)
+  const [loadingMoreComments, setLoadingMoreComments] = useState(false)
   const [commentText, setCommentText] = useState('')
   const [commentInputActive, setCommentInputActive] = useState(false)
   const [replyTargetId, setReplyTargetId] = useState(null)
@@ -129,17 +134,21 @@ const ReviewsComments = ({ storyId }) => {
   const uid = user?.id ? String(user.id) : null
   const isAdmin = user?.role === 'admin'
 
-  const fetchReviews = async (starFilter = ratingFilter) => {
+  const fetchReviews = async (starFilter = ratingFilter, force = false, signal) => {
     try {
       const qs = starFilter ? `&rating=${starFilter}` : ''
-      const res = await axiosClient.get(`/Reviews?storyId=${encodeURIComponent(storyId)}${qs}`)
-      if (res.data && typeof res.data === 'object') {
-        const list = Array.isArray(res.data.reviews) ? res.data.reviews : []
+      const data = await cachedGet(`/Reviews?storyId=${encodeURIComponent(storyId)}${qs}`, {
+        ttlMs: 15000,
+        force,
+        signal,
+      })
+      if (data && typeof data === 'object') {
+        const list = Array.isArray(data.reviews) ? data.reviews : []
         setReviewData({
-          total: res.data.total || 0,
-          average: res.data.average || '0.0',
-          breakdown: res.data.breakdown || { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
-          percentages: res.data.percentages || { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+          total: data.total || 0,
+          average: data.average || '0.0',
+          breakdown: data.breakdown || { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+          percentages: data.percentages || { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
           reviews: list,
         })
         if (uid) {
@@ -155,14 +164,20 @@ const ReviewsComments = ({ storyId }) => {
     }
   }
 
-  const fetchComments = async () => {
+  const fetchComments = async (page = 1, append = false, force = false, signal) => {
     try {
-      const res = await axiosClient.get(`/Comments?storyId=${encodeURIComponent(storyId)}`)
-      if (res.data && typeof res.data === 'object') {
-        setCommentsData({
-          total: res.data.total || 0,
-          comments: Array.isArray(res.data.comments) ? res.data.comments : [],
-        })
+      const data = await cachedGet(
+        `/Comments?storyId=${encodeURIComponent(storyId)}&page=${page}&limit=15`,
+        { ttlMs: 15000, force, signal }
+      )
+      if (data && typeof data === 'object') {
+        const incoming = Array.isArray(data.comments) ? data.comments : []
+        setCommentsData((prev) => ({
+          total: data.total || 0,
+          hasMore: Boolean(data.hasMore),
+          comments: append ? [...prev.comments, ...incoming] : incoming,
+        }))
+        setCommentPage(page)
       }
     } catch {
       // Non-blocking
@@ -171,12 +186,15 @@ const ReviewsComments = ({ storyId }) => {
 
   useEffect(() => {
     if (!storyId) return
+    const controller = new AbortController()
     setRatingFilter(null)
     setEditingReviewId(null)
     setEditingCommentId(null)
     setReplyTargetId(null)
-    fetchReviews(null)
-    fetchComments()
+    setCommentPage(1)
+    fetchReviews(null, false, controller.signal)
+    fetchComments(1, false, false, controller.signal)
+    return () => controller.abort()
   }, [storyId])
 
   const existingUserReview = uid ? reviewData.reviews.find((r) => String(r.userId) === uid) : null
@@ -202,7 +220,9 @@ const ReviewsComments = ({ storyId }) => {
         username: user.name || user.username || 'Reader',
         userAvatar: user.avatar || '',
       })
-      await fetchReviews(ratingFilter)
+      invalidateCache('/Reviews')
+      invalidateCache('/Stories')
+      await fetchReviews(ratingFilter, true)
       showToast(
         isEditingMainReview ? 'REVIEW UPDATED' : 'REVIEW SAVED',
         isEditingMainReview ? 'Your review has been updated!' : 'Thank you for rating this story!',
@@ -230,7 +250,9 @@ const ReviewsComments = ({ storyId }) => {
         userAvatar: user.avatar || '',
       })
       setEditingReviewId(null)
-      await fetchReviews(ratingFilter)
+      invalidateCache('/Reviews')
+      invalidateCache('/Stories')
+      await fetchReviews(ratingFilter, true)
       showToast('REVIEW UPDATED', 'Your review has been updated!', '⭐')
     } catch (err) {
       showToast('UPDATE FAILED', err.response?.data?.error || 'Failed to update review.', '⚠️')
@@ -244,7 +266,9 @@ const ReviewsComments = ({ storyId }) => {
         setReviewText('')
         setRatingInput(5)
       }
-      await fetchReviews(ratingFilter)
+      invalidateCache('/Reviews')
+      invalidateCache('/Stories')
+      await fetchReviews(ratingFilter, true)
       showToast('REVIEW REMOVED', 'Your review has been deleted.', '🗑️')
     } catch {
       showToast('DELETE FAILED', 'Could not delete review.', '⚠️')
@@ -268,9 +292,10 @@ const ReviewsComments = ({ storyId }) => {
         username: user.name || user.username || 'Reader',
         userAvatar: user.avatar || '',
       })
+      invalidateCache('/Comments')
       setCommentText('')
       setCommentInputActive(false)
-      await fetchComments()
+      await fetchComments(1, false, true)
       showToast('COMMENT POSTED', 'Your comment was added to the discussion.', '💬')
     } catch (err) {
       showToast('COMMENT FAILED', err.response?.data?.error || 'Could not post comment.', '⚠️')
@@ -294,6 +319,7 @@ const ReviewsComments = ({ storyId }) => {
         username: user.name || user.username || 'Reader',
         userAvatar: user.avatar || '',
       })
+      invalidateCache('/Comments')
       setReplyTargetId(null)
       setReplyText('')
       setExpandedReplies((prev) => {
@@ -301,7 +327,7 @@ const ReviewsComments = ({ storyId }) => {
         next.add(parentId)
         return next
       })
-      await fetchComments()
+      await fetchComments(1, false, true)
     } catch {
       showToast('REPLY FAILED', 'Could not post reply.', '⚠️')
     }
@@ -314,7 +340,8 @@ const ReviewsComments = ({ storyId }) => {
     }
     try {
       await axiosClient.post(`/Comments/${commentId}/like`, { userId: user.id })
-      await fetchComments()
+      invalidateCache('/Comments')
+      await fetchComments(1, false, true)
     } catch {
       // Ignore
     }
@@ -324,9 +351,10 @@ const ReviewsComments = ({ storyId }) => {
     if (!editCommentText.trim()) return
     try {
       await axiosClient.patch(`/Comments/${commentId}`, { text: editCommentText.trim() })
+      invalidateCache('/Comments')
       setEditingCommentId(null)
       setEditCommentText('')
-      await fetchComments()
+      await fetchComments(1, false, true)
       showToast('COMMENT UPDATED', 'Your comment has been edited.', '✏️')
     } catch {
       showToast('UPDATE FAILED', 'Failed to update comment.', '⚠️')
@@ -336,7 +364,8 @@ const ReviewsComments = ({ storyId }) => {
   const handleDeleteComment = async (commentId) => {
     try {
       await axiosClient.delete(`/Comments/${commentId}`)
-      await fetchComments()
+      invalidateCache('/Comments')
+      await fetchComments(1, false, true)
       showToast('COMMENT DELETED', 'The comment has been removed.', '🗑️')
     } catch {
       showToast('DELETE FAILED', 'Could not delete comment.', '⚠️')
@@ -1001,6 +1030,23 @@ const ReviewsComments = ({ storyId }) => {
                   </div>
                 )
               })}
+            </div>
+          )}
+
+          {commentsData.hasMore && (
+            <div style={{ textAlign: 'center', marginTop: '16px' }}>
+              <button
+                type="button"
+                className="community-tab-btn"
+                disabled={loadingMoreComments}
+                onClick={async () => {
+                  setLoadingMoreComments(true)
+                  await fetchComments(commentPage + 1, true)
+                  setLoadingMoreComments(false)
+                }}
+              >
+                {loadingMoreComments ? 'Loading...' : 'Load More Comments'}
+              </button>
             </div>
           )}
         </div>

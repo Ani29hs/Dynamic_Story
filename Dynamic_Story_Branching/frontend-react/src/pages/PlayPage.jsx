@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import axiosClient from '../api/axiosClient'
+import { cachedGet } from '../api/queryCache'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { cleanSpeechText, recordDailyStoryRead } from '../utils/storyHelpers'
+import { runWithLottie } from '../utils/scriptLoader'
 import ReviewsComments from '../components/ReviewsComments'
 
 const RETREAT_COST = 20
@@ -26,10 +28,12 @@ const PlayPage = () => {
   const endingLottieRef = useRef(null)
 
   useEffect(() => {
-    if (currentNode?.isEnding && endingLottieRef.current && window.lottie) {
+    if (!currentNode?.isEnding) return undefined
+    return runWithLottie((lottie) => {
+      if (!endingLottieRef.current) return null
       const container = endingLottieRef.current
       container.innerHTML = ''
-      const anim = window.lottie.loadAnimation({
+      const anim = lottie.loadAnimation({
         container,
         renderer: 'svg',
         loop: false,
@@ -37,7 +41,7 @@ const PlayPage = () => {
         path: '/lottie/Top Badge animation.json',
       })
       return () => anim.destroy()
-    }
+    })
   }, [currentNode?.id, currentNode?.isEnding])
 
   // Web Speech API Narrator State
@@ -153,14 +157,29 @@ const PlayPage = () => {
 
   useEffect(() => {
     let cancelled = false
+    const controller = new AbortController()
 
     const initPlayer = async () => {
       try {
         setLoading(true)
         setError('')
 
-        const res = await axiosClient.get(`/Stories/${encodeURIComponent(storyId)}`)
-        const loadedStory = res.data
+        const uid = user?.id || user?.name || 'guest'
+
+        // Fetch story details AND reading sessions in parallel instead of sequentially
+        const [storyResult, sessResult] = await Promise.allSettled([
+          cachedGet(`/Stories/${encodeURIComponent(storyId)}`, { ttlMs: 30000, signal: controller.signal }),
+          axiosClient.get(
+            `/StorySessions?userId=${encodeURIComponent(uid)}&storyId=${encodeURIComponent(storyId)}`,
+            { signal: controller.signal }
+          ),
+        ])
+
+        if (storyResult.status !== 'fulfilled') {
+          throw storyResult.reason || new Error('Could not load story.')
+        }
+
+        const loadedStory = { ...storyResult.value }
         if (!Array.isArray(loadedStory.nodes)) {
           loadedStory.nodes = loadedStory.nodes ? Object.values(loadedStory.nodes) : []
         }
@@ -173,7 +192,6 @@ const PlayPage = () => {
         const startNode =
           loadedStory.nodes.find((n) => n.id === loadedStory.startNodeId) || loadedStory.nodes[0]
 
-        const uid = user?.id || user?.name || 'guest'
         const historicalVisited = new Set()
         const unlockedForStory = user?.unlockedEndings?.[storyId] || []
         if (Array.isArray(unlockedForStory)) {
@@ -191,46 +209,44 @@ const PlayPage = () => {
           },
         ]
 
-        try {
-          const sessRes = await axiosClient.get(
-            `/StorySessions?userId=${encodeURIComponent(uid)}&storyId=${encodeURIComponent(storyId)}`
-          )
-          const sessions = Array.isArray(sessRes.data) ? sessRes.data : []
-          sessions.forEach((s) => {
-            if (Array.isArray(s.visitedNodeIds)) {
-              s.visitedNodeIds.forEach((id) => historicalVisited.add(id))
-            }
-          })
+        const sessions =
+          sessResult.status === 'fulfilled' && Array.isArray(sessResult.value?.data)
+            ? sessResult.value.data
+            : []
 
-          if (sessions.length > 0) {
-            const latest = sessions[sessions.length - 1]
-            if (latest.ended) {
-              historicalVisited.add(startNode.id)
-              activeSession = {
-                ...latest,
-                ended: false,
-                endingType: null,
-                currentNodeId: startNode.id,
-                traversalPath: activePath,
-                visitedNodeIds: Array.from(historicalVisited),
-              }
-              await persistSession(activeSession)
-            } else {
-              const foundNode = loadedStory.nodes.find((n) => n.id === latest.currentNodeId)
-              if (foundNode) {
-                activeNode = foundNode
-                activePath = Array.isArray(latest.traversalPath) && latest.traversalPath.length > 0
+        sessions.forEach((s) => {
+          if (Array.isArray(s.visitedNodeIds)) {
+            s.visitedNodeIds.forEach((id) => historicalVisited.add(id))
+          }
+        })
+
+        if (sessions.length > 0) {
+          const latest = sessions[sessions.length - 1]
+          if (latest.ended) {
+            historicalVisited.add(startNode.id)
+            activeSession = {
+              ...latest,
+              ended: false,
+              endingType: null,
+              currentNodeId: startNode.id,
+              traversalPath: activePath,
+              visitedNodeIds: Array.from(historicalVisited),
+            }
+            persistSession(activeSession)
+          } else {
+            const foundNode = loadedStory.nodes.find((n) => n.id === latest.currentNodeId)
+            if (foundNode) {
+              activeNode = foundNode
+              activePath =
+                Array.isArray(latest.traversalPath) && latest.traversalPath.length > 0
                   ? latest.traversalPath
                   : activePath
-                activeSession = {
-                  ...latest,
-                  visitedNodeIds: Array.from(historicalVisited),
-                }
+              activeSession = {
+                ...latest,
+                visitedNodeIds: Array.from(historicalVisited),
               }
             }
           }
-        } catch {
-          // Fall through to creating new session
         }
 
         if (!activeSession) {
@@ -247,12 +263,8 @@ const PlayPage = () => {
             ended: Boolean(startNode.isEnding),
             endingType: startNode.isEnding ? startNode.endingType : null,
           }
-          try {
-            const created = await axiosClient.post('/StorySessions', newSessPayload)
-            activeSession = created.data || newSessPayload
-          } catch {
-            activeSession = newSessPayload
-          }
+          activeSession = newSessPayload
+          axiosClient.post('/StorySessions', newSessPayload).catch(() => {})
         }
 
         if (!cancelled) {
@@ -262,9 +274,8 @@ const PlayPage = () => {
           setTraversalPath(activePath)
         }
       } catch (err) {
-        if (!cancelled) {
-          setError(err.response?.data?.error || err.message || 'Could not load story.')
-        }
+        if (cancelled || err?.name === 'CanceledError') return
+        setError(err.response?.data?.error || err.message || 'Could not load story.')
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -273,6 +284,7 @@ const PlayPage = () => {
     initPlayer()
     return () => {
       cancelled = true
+      controller.abort()
     }
   }, [storyId])
 
@@ -354,8 +366,8 @@ const PlayPage = () => {
       narrateNode(nextNode, newPath, story, true)
     }
 
-    await persistSession(updatedSession)
     setIsTransitioning(false)
+    persistSession(updatedSession)
   }
 
   const handleRetreat = async () => {

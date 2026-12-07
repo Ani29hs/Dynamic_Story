@@ -25,4 +25,7 @@ const StorySessionSchema = new mongoose.Schema({
     }
 });
 
+StorySessionSchema.index({ userId: 1, storyId: 1 });
+StorySessionSchema.index({ userId: 1, updatedAt: -1 });
+
 module.exports = mongoose.model('StorySession', StorySessionSchema);

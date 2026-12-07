@@ -11,7 +11,12 @@ const connectDB = async () => {
             console.log("⚠️ Please set a valid MONGO_URI in backend/.env");
             return;
         }
-        await mongoose.connect(url);
+        await mongoose.connect(url, {
+            maxPoolSize: 20,
+            minPoolSize: 5,
+            serverSelectionTimeoutMS: 5000,
+            socketTimeoutMS: 45000
+        });
         console.log("✅ Connected to MongoDB Atlas successfully");
     } catch (error) {
         console.error("❌ MongoDB connection failed:", error.message);

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import axiosClient from '../api/axiosClient'
+import { cachedGet } from '../api/queryCache'
 import { useAuth } from '../context/AuthContext'
 
 const DEMO_STORIES = [
@@ -733,64 +733,25 @@ const LandingPage = () => {
     }
   }, [])
 
-  // Circular Testimonials Real Reviews Loader + Responsive Stage Width + Autoplay
+  // Circular Testimonials Real Reviews Loader (single cached lightweight endpoint instead of 3 full collections)
   useEffect(() => {
     let cancelled = false
+    const controller = new AbortController()
     const loadRealReviews = async () => {
       try {
-        const [revRes, stRes, usrRes] = await Promise.allSettled([
-          axiosClient.get('/Reviews'),
-          axiosClient.get('/Stories'),
-          axiosClient.get('/Users'),
-        ])
-        if (revRes.status !== 'fulfilled' || !Array.isArray(revRes.value.data)) return
+        const rows = await cachedGet('/Reviews/featured', { ttlMs: 60000, signal: controller.signal })
+        if (!Array.isArray(rows) || rows.length === 0) return
 
-        const storyTitleMap = {}
-        if (stRes.status === 'fulfilled' && Array.isArray(stRes.value.data)) {
-          stRes.value.data.forEach((s) => {
-            if (s?.id && s?.title) storyTitleMap[String(s.id)] = s.title
-          })
-        }
-
-        const userAvatarMap = {}
-        if (usrRes.status === 'fulfilled' && Array.isArray(usrRes.value.data)) {
-          usrRes.value.data.forEach((u) => {
-            const uid = u.id || u._id || u.userId
-            const pic = u.avatar || u.profilePicture || u.picture
-            if (pic) {
-              if (uid) userAvatarMap[String(uid)] = pic
-              if (u.username) userAvatarMap[String(u.username).toLowerCase()] = pic
-            }
-          })
-        }
-
-        const fiveStars = revRes.value.data.filter((r) => {
-          const text = (r.reviewText || r.comment || r.text || '').trim()
-          return Number(r.rating) === 5 && text.length > 3
-        })
-        if (fiveStars.length === 0) return
-
-        fiveStars.sort((a, b) => {
-          const hd = (Number(b.helpfulCount) || 0) - (Number(a.helpfulCount) || 0)
-          if (hd !== 0) return hd
-          const la = (a.reviewText || a.comment || a.text || '').trim().length
-          const lb = (b.reviewText || b.comment || b.text || '').trim().length
-          return lb - la
-        })
-
-        const mapped = fiveStars.slice(0, 3).map((r, i) => {
-          const quoteText = (r.reviewText || r.comment || r.text || '').trim()
-          const rawName = (r.username || r.userName || (r.userId ? `Explorer ${String(r.userId).slice(-4)}` : 'Story Explorer')).trim()
+        const mapped = rows.slice(0, 3).map((r, i) => {
+          const quoteText = (r.reviewText || '').trim()
+          const rawName = (r.username || 'Story Explorer').trim()
           const userName = rawName.charAt(0).toUpperCase() + rawName.slice(1)
-          const storyName = storyTitleMap[String(r.storyId)]
-          const designation = storyName ? `Explorer of "${storyName}"` : 'Verified 5★ Explorer'
-          const candidateAvatar =
-            r.userAvatar || userAvatarMap[String(r.userId)] || (rawName ? userAvatarMap[rawName.toLowerCase()] : '') || ''
+          const designation = r.storyTitle ? `Explorer of "${r.storyTitle}"` : 'Verified 5★ Explorer'
           return {
             quote: quoteText,
             name: userName,
             designation,
-            src: buildReviewerAvatar(candidateAvatar, userName, i),
+            src: buildReviewerAvatar(r.userAvatar || '', userName, i),
           }
         })
 
@@ -810,6 +771,7 @@ const LandingPage = () => {
     loadRealReviews()
     return () => {
       cancelled = true
+      controller.abort()
     }
   }, [])
 
@@ -942,7 +904,7 @@ const LandingPage = () => {
               <span>LIVE 1080P</span>
             </div>
             <div className="video-frame-container" style={{ height: '520px' }}>
-              <video autoPlay loop muted playsInline className="dedicated-video">
+              <video autoPlay loop muted playsInline preload="metadata" className="dedicated-video">
                 <source src="/media/hero-demo.mp4" type="video/mp4" />
               </video>
             </div>
@@ -1296,7 +1258,7 @@ const LandingPage = () => {
                     )}
                   </div>
                   <div className="stacking-card-media">
-                    <img src={card.img} alt={card.title} />
+                    <img src={card.img} alt={card.title} loading="lazy" decoding="async" />
                     <div className="stacking-card-tag">{card.tag}</div>
                   </div>
                 </div>
@@ -1348,7 +1310,7 @@ const LandingPage = () => {
               >
                 <div className="pl-print">
                   <div className="pl-shot">
-                    <img src={s.image} alt={s.title} draggable={false} />
+                    <img src={s.image} alt={s.title} draggable={false} loading="lazy" decoding="async" />
                   </div>
                   <div className="pl-note">{s.title}</div>
                 </div>
@@ -1542,6 +1504,8 @@ const LandingPage = () => {
                     src={t.src}
                     alt={t.name}
                     className="circular-testi-img"
+                    loading="lazy"
+                    decoding="async"
                     style={styleObj}
                     onClick={() => setReviewIdx(idx)}
                   />
