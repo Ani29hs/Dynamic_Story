@@ -1,6 +1,6 @@
 # Dynamic Story Branching Engine
 
-A full-stack interactive fiction platform and branching narrative system powered by Node.js, Express, MongoDB Atlas, and modern client-side web technologies.
+A full-stack interactive fiction platform and branching narrative system powered by **React + Vite**, **Node.js / Express**, and **MongoDB Atlas**.
 
 ---
 
@@ -100,29 +100,30 @@ The Dynamic Story Branching Engine is an interactive storytelling platform that 
 
 ```
 +-----------------------------------------------------------------------------------+
-|                                  CLIENT LAYER                                     |
+|                            CLIENT LAYER (React + Vite - FE/)                      |
 |                                                                                   |
-|  [ Landing Page ]      [ Story Library ]      [ Story Reader ]    [ Admin Panel ] |
-|   Landing.html          stories.html           play.html           admin.html     |
-|   components21st.js     stories.js             reader.js           admin.js       |
+|  [ LandingPage ]      [ StoriesPage ]       [ PlayPage ]      [ AdminDashboard ]  |
+|   /                    /stories              /play/:storyId    /admin             |
+|   Landing showcase     3D Pack & Lineup      Reader & TTS      Editor & Preview   |
 |                                                                                   |
-|                   Shared Authentication & API Client: auth.js                     |
+|       Shared Auth & Cached REST Client: AuthContext.jsx, axiosClient.js,          |
+|       queryCache.js                                                               |
 +-----------------------------------------------------------------------------------+
                                          |
                                          | HTTP / JSON (REST API)
                                          v
 +-----------------------------------------------------------------------------------+
-|                             BACKEND API LAYER (Express)                           |
+|                          BACKEND API LAYER (Express - CE2/)                       |
 |                                                                                   |
 |  [ Routing & Middleware ]                                                         |
-|   - CORS Middleware (Cross-Origin Resource Sharing)                               |
+|   - Compression & CORS Middleware                                                 |
 |   - JSON Body Parser (10MB Payload Limit)                                         |
 |   - authMiddleware.js (JWT Verification)                                          |
 |                                                                                   |
 |  [ Controllers ]                                                                  |
-|   - authController.js     : Registration, Login, Profile                          |
-|   - storyController.js    : Stories, Nodes, Choices, Scene Traversal              |
-|   - sessionController.js  : Reading Sessions & Retract Paths                      |
+|   - authController.js     : Registration, Login, Profile, Onboarding State        |
+|   - storyController.js    : Stories, Nodes, Choices, Projections, View Counts     |
+|   - sessionController.js  : Reading Sessions & Retreat Paths                      |
 |   - pitchController.js    : Reader Story Proposals & Review                       |
 |   - reviewController.js   : Ratings, Star Breakdown Analytics                     |
 |   - commentController.js  : Community Comments & Replies                          |
@@ -135,7 +136,7 @@ The Dynamic Story Branching Engine is an interactive storytelling platform that 
 |                               DATABASE LAYER (MongoDB)                            |
 |                                                                                   |
 |  [ Collections ]                                                                  |
-|   - users           : Credentials, Roles, XP, Badges, Traversal History           |
+|   - users           : Credentials, Roles, XP, Badges, Onboarding, Endings         |
 |   - stories         : Metadata, Scene Vertices, Directed Edges, Endings           |
 |   - storysessions   : Active Reader Sessions, Visited Nodes, Retreat Stack        |
 |   - readerstories   : Reader Pitch Proposals & Status Lifecycle                   |
@@ -154,13 +155,13 @@ The Dynamic Story Branching Engine is an interactive storytelling platform that 
         v
 +--------------------+      Create Account       +--------------------+
 |    Landing Page    | ------------------------> |    Signup Page     |
-|   (Landing.html)   |                           |    (signup.html)   |
+|        (/)         |                           |     (/signup)      |
 +--------------------+                           +--------------------+
         |                                                  |
         | Log In                                           v
         +------------------------------------->  +--------------------+
                                                  |     Login Page     |
-                                                 |    (login.html)    |
+                                                 |      (/login)      |
                                                  +--------------------+
                                                            |
                                   +------------------------+------------------------+
@@ -168,7 +169,7 @@ The Dynamic Story Branching Engine is an interactive storytelling platform that 
                                   v                                                 v
                       +-----------------------+                         +-----------------------+
                       |     Story Library     |                         |    Admin Dashboard    |
-                      |     (stories.html)    |                         |     (admin.html)      |
+                      |      (/stories)       |                         |       (/admin)        |
                       +-----------------------+                         +-----------------------+
                                   |                                                 |
             +---------------------+---------------------+                           |-- Manage Stories
@@ -176,13 +177,13 @@ The Dynamic Story Branching Engine is an interactive storytelling platform that 
             v                     v                     v                           |-- Moderate Comments
   +-------------------+ +-------------------+ +-------------------+                 v
   |    Play Story     | |    Submit Pitch   | |   View Profile    |     +-----------------------+
-  |    (play.html)    | | (Pitch Incubator) | |   (profile.html)  |     |   Story Scene Editor  |
-  +-------------------+ +-------------------+ +-------------------+     |   (add_stories.html)  |
+  |  (/play/:storyId) | | (Pitch Incubator) | |    (/profile)     |     |   Story Scene Editor  |
+  +-------------------+ +-------------------+ +-------------------+     |    (/admin/editor)    |
             |                     |                     |               +-----------------------+
             |-- Traverse Choices  |-- +20 XP Bounty     |-- 3D Skyline              |
             |-- Audio Narrator    |-- Admin Feedback    |-- XP Medallions           |-- Define Nodes
             |-- Time-Warp Rewind  |                     |-- Reading Stats           |-- Connect Choices
-            |-- Unlock Endings    |                                                 |-- Validate Graph
+            |-- Unlock Endings    |                                                 |-- Preview Mode
             |-- Write Review      |                                                 |-- Publish to Readers
             v                     v                                                 v
   +-----------------------------------------------------------------------------------+
@@ -196,15 +197,16 @@ The Dynamic Story Branching Engine is an interactive storytelling platform that 
 
 | Layer | Component | Description |
 |---|---|---|
+| **Frontend Framework** | React 19 + Vite 8 | Component-based SPA with lazy-loaded routes (`FE/`) |
+| **Routing & Styling** | React Router 7 + Tailwind CSS 4 | Client-side navigation and Neo-Brutalist editorial styling |
+| **HTTP & Caching** | Axios + In-Memory Query Cache | JWT request interceptors, TTL response caching, request deduplication |
 | **Runtime Environment** | Node.js | Asynchronous JavaScript server runtime (v18+) |
-| **Backend Framework** | Express.js 4.x | Fast, unopinionated REST API framework |
+| **Backend Framework** | Express.js 4.x | REST API framework with compression & CORS (`CE2/`) |
 | **Database** | MongoDB Atlas | Cloud-hosted NoSQL document database |
-| **ODM Library** | Mongoose 8.x | Schema-based data modeling and validation |
+| **ODM Library** | Mongoose 8.x | Schema-based data modeling, projections, and compound indexes |
 | **Authentication** | JWT & bcryptjs | Stateless token authentication and salted password hashing |
-| **Frontend Architecture** | Vanilla HTML5 / CSS3 / ES6+ | Zero-framework, lightweight frontend architecture |
-| **Visual 3D Engine** | Three.js (WebGL) | Powers the interactive 3D reading activity skyline |
+| **Visual 3D Engine** | Canvas / Three.js & CSS 3D | Interactive 3D reading skyline & 3D collectible story pack |
 | **Speech Engine** | Web Speech API | Browser-native Text-To-Speech audio narration |
-| **Design System** | Custom Neo-Brutalist CSS | High-contrast layouts, geometric borders, and fluid typography |
 
 ---
 
@@ -213,16 +215,31 @@ The Dynamic Story Branching Engine is an interactive storytelling platform that 
 ```
 Dynamic_Story_Branching/
 │
-├── backend/                              # Express REST API & Database Integration
+├── FE/                                   # Active React + Vite Frontend Application
+│   ├── public/                           # Static media, Lottie animations, and route CSS
+│   ├── src/
+│   │   ├── api/                          # axiosClient.js & queryCache.js (TTL + dedup)
+│   │   ├── components/                   # Navbar, ProtectedRoute, StoryDeck, StoryCollection, etc.
+│   │   ├── context/                      # AuthContext.jsx & ToastContext.jsx
+│   │   ├── pages/                        # LandingPage, StoriesPage, PlayPage, ProfilePage, Admin pages
+│   │   ├── styles/                       # Scoped feature & motion stylesheets
+│   │   ├── utils/                        # storyHelpers.js & scriptLoader.js
+│   │   ├── App.jsx                       # React Router route configuration
+│   │   └── main.jsx                      # React application entrypoint
+│   ├── index.html                        # Vite HTML template
+│   ├── package.json                      # React frontend dependencies & build scripts
+│   └── vercel.json                       # Vercel SPA rewrite configuration
+│
+├── CE2/                                  # Express REST API & Database Integration (Backend)
 │   ├── config/
-│   │   └── db.js                         # MongoDB connection utility
+│   │   └── db.js                         # MongoDB connection & pool configuration
 │   ├── controllers/
-│   │   ├── authController.js             # User registration, login, and profile
+│   │   ├── authController.js             # User registration, login, profile & onboarding
 │   │   ├── commentController.js          # Nested comment threads and reactions
 │   │   ├── pitchController.js            # Reader community pitches
 │   │   ├── reviewController.js           # Story reviews, star ratings, and analytics
 │   │   ├── sessionController.js          # Reading sessions and traversal state
-│   │   ├── storyController.js            # Stories, scene graph, and DAG validation
+│   │   ├── storyController.js            # Stories, scene graph, projections & view tracking
 │   │   └── userController.js             # User data, XP adjustments, and badges
 │   ├── middleware/
 │   │   └── authMiddleware.js             # JWT bearer verification and admin checks
@@ -241,55 +258,22 @@ Dynamic_Story_Branching/
 │   │   ├── sessionRoutes.js              # /StorySessions endpoints
 │   │   ├── storyRoutes.js                # /Stories endpoints
 │   │   └── userRoutes.js                 # /Users endpoints
-│   ├── scripts/
-│   │   └── migrate_db.js                 # Data migration utility
+│   ├── scripts/                          # Migration & verification scripts
+│   ├── utils/                            # cache.js & leanHelper.js
 │   ├── .env.example                      # Environment variable template
 │   ├── package.json                      # Backend dependencies
-│   ├── readme.md                         # Backend specific guide
 │   └── server.js                         # Application entrypoint
 │
-├── frontend/                             # Client-side Web Application
-│   ├── css/                              # Modular stylesheet system
-│   │   ├── admin.css                     # Admin panel and creator styles
-│   │   ├── components21st.css            # Specialized UI components & carousels
-│   │   ├── login.css                     # Authentication forms styling
-│   │   ├── profile.css                   # Profile metrics & skyline layout
-│   │   ├── reader.css                    # Story player & choice buttons
-│   │   ├── reviewsComments.css           # Review cards, breakdown bars, comments
-│   │   ├── signup.css                    # Registration form styling
-│   │   └── stories.css                   # Story library and metadata editor
-│   ├── js/                               # Client-side JavaScript modules
-│   │   ├── admin.js                      # Admin dashboard & pitch moderation
-│   │   ├── auth.js                       # Token storage & route guards
-│   │   ├── badgeCelebration.js           # Milestone badge notifications
-│   │   ├── config.js                     # Environment-aware API URL selector
-│   │   ├── login.js                      # Login logic
-│   │   ├── profile.js                    # Profile dashboard integration
-│   │   ├── reader.js                     # Traversal engine, retreat, and TTS
-│   │   ├── reviewsComments.js            # Reviews & YouTube-style comments
-│   │   ├── signup.js                     # User registration logic
-│   │   ├── skyline.js                    # Three.js 3D skyline activity graph
-│   │   └── stories.js                    # Story catalog and scene editor
-│   ├── pages/
-│   │   ├── admin/
-│   │   │   ├── add_stories.html          # Visual story graph authoring editor
-│   │   │   ├── admin.html                # Admin management dashboard
-│   │   │   └── preview.html              # Story preview page
-│   │   ├── auth/
-│   │   │   ├── login.html                # Login interface
-│   │   │   └── signup.html               # Registration interface
-│   │   └── reader/
-│   │       ├── play.html                 # Interactive story player
-│   │       ├── profile.html              # User profile and 3D skyline
-│   │       └── stories.html              # Story library and pitch studio
-│   ├── Landing.html                      # Public home and showcase page
-│   └── index.html                        # Root redirect to Landing page
+├── CE1/                                  # Legacy Vanilla HTML/CSS/JS Frontend (Archived)
+│   ├── css/                              # Legacy stylesheets
+│   ├── js/                               # Legacy client-side modules
+│   ├── pages/                            # Legacy multi-page HTML views
+│   └── Landing.html                      # Legacy home page
 │
 ├── docs/                                 # Documentation assets
-│   └── screenshots/                      # High-resolution application screenshots
+│   └── screenshots/                      # Application screenshots
 │
-├── package.json                          # Root repository package configuration
-└── README.md                             # Main repository documentation
+└── package.json                          # Workspace helper scripts
 ```
 
 ---
@@ -316,37 +300,37 @@ cd Dynamic_Story
 
 ### 2. Install Dependencies
 
-Install the project root and backend dependencies:
+Install the backend (`CE2`) and React frontend (`FE`) dependencies:
 
 ```bash
-# Install root utility dependencies
+# Install backend server dependencies
+cd Dynamic_Story_Branching/CE2
 npm install
 
-# Install backend server dependencies
-cd backend
+# Install React frontend dependencies
+cd ../FE
 npm install
-cd ..
 ```
 
 ---
 
 ### 3. Environment Configuration
 
-Because the repository does not track sensitive credentials, you must configure a local `.env` file for the backend server.
+Because the repository does not track sensitive credentials, you must configure a local `.env` file for the backend server (`CE2`) and optionally for the React frontend (`FE`).
 
-A template is provided at `backend/.env.example`. Create your `.env` file inside the `backend` directory:
+A template is provided at `Dynamic_Story_Branching/CE2/.env.example`. Create your `.env` file inside the `CE2` directory:
 
 #### On Windows (PowerShell):
 ```powershell
-Copy-Item backend\.env.example backend\.env
+Copy-Item Dynamic_Story_Branching\CE2\.env.example Dynamic_Story_Branching\CE2\.env
 ```
 
 #### On Linux / macOS:
 ```bash
-cp backend/.env.example backend/.env
+cp Dynamic_Story_Branching/CE2/.env.example Dynamic_Story_Branching/CE2/.env
 ```
 
-Open `backend/.env` in your text editor and specify your connection values:
+Open `Dynamic_Story_Branching/CE2/.env` in your text editor and specify your connection values:
 
 ```env
 # Port on which the Express server will listen
@@ -370,17 +354,12 @@ SECRET_KEY=PASSKEY
 
 ---
 
-### 4. Start the Backend Server
+### 4. Start the Backend Server (`CE2`)
 
 Start the Express API server:
 
 ```bash
-npm run dev:backend
-```
-
-*Or directly from the backend directory:*
-```bash
-cd backend
+cd Dynamic_Story_Branching/CE2
 node server.js
 ```
 
@@ -392,20 +371,18 @@ Server running on http://localhost:5000 (maxHeaderSize: 1MB)
 
 ---
 
-### 5. Start the Frontend Client
+### 5. Start the React Frontend Client (`FE`)
 
-Open a second terminal window in the root directory and start the client server:
+Open a second terminal window and start the Vite development server:
 
 ```bash
-npm run dev:frontend
+cd Dynamic_Story_Branching/FE
+npm run dev
 ```
 
-*Or directly using npx serve:*
-```bash
-npx serve -p 8000 frontend
-```
+*(Optionally create `Dynamic_Story_Branching/FE/.env` with `VITE_API_URL=http://localhost:5000`; defaults to `http://localhost:5000`.)*
 
-The frontend application will be hosted at `http://localhost:8000`.
+The React application will be hosted at `http://localhost:5173`.
 
 ---
 
@@ -413,10 +390,10 @@ The frontend application will be hosted at `http://localhost:8000`.
 
 1. Open your browser and navigate to:
    ```
-   http://localhost:8000
+   http://localhost:5173
    ```
-2. The browser automatically opens `Landing.html`.
-3. To seed initial stories and scenes, log in with the Administrator account and click **"Restore Sample Story"** in the Admin Dashboard.
+2. The browser opens the React Landing Page (`/`).
+3. To seed initial stories and scenes, log in with the Administrator account and click **"Restore Sample Story"** in the Admin Dashboard (`/admin`).
 
 ---
 
@@ -449,7 +426,7 @@ The backend exposes a REST API running by default on `http://localhost:5000`.
 | `PATCH` | `/Stories/:id` | Update story metadata or scene graph nodes | Admin |
 | `PUT` | `/Stories/:id` | Replace entire story document | Admin |
 | `DELETE` | `/Stories/:id` | Permanently delete a story | Admin |
-| `POST` | `/Stories/:id/view` | Increment live view counter for a story | Admin |
+| `POST` | `/Stories/:id/view` | Increment unique reader view counter for a story | User / Admin |
 | `POST` | `/Stories/restore-sample` | Reset and restore default sample stories dataset | Admin |
 
 ### Reader Sessions
@@ -484,13 +461,13 @@ The backend exposes a REST API running by default on `http://localhost:5000`.
 
 ### 1. MongoDB Connection Errors
 - **Symptom**: `MongoServerError: bad auth : Authentication failed` or `MongoDB connection failed`.
-- **Solution**: Check that the username and password in `backend/.env` match your MongoDB Atlas database user. If your password contains special characters (e.g. `@`, `:`, `#`), ensure they are URL-encoded (for example, `@` becomes `%40`).
+- **Solution**: Check that the username and password in `Dynamic_Story_Branching/CE2/.env` match your MongoDB Atlas database user. If your password contains special characters (e.g. `@`, `:`, `#`), ensure they are URL-encoded (for example, `@` becomes `%40`).
 - **Symptom**: `MongooseServerSelectionError: connection timed out`.
 - **Solution**: In MongoDB Atlas, go to **Network Access** and verify that IP Address `0.0.0.0/0` (Allow Access from Anywhere) is active.
 
 ### 2. Port Conflicts
 - **Symptom**: `Error: listen EADDRINUSE: address already in use :::5000`.
-- **Solution**: Terminate the process currently occupying port 5000, or edit `PORT=5001` in `backend/.env`.
+- **Solution**: Terminate the process currently occupying port 5000, or edit `PORT=5001` in `Dynamic_Story_Branching/CE2/.env`.
 
 ### 3. Audio Narration Not Playing
 - **Symptom**: Clicking "Enable Audio Mode" does not produce speech.
