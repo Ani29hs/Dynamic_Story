@@ -2,6 +2,9 @@
 
 A full-stack interactive fiction platform and branching narrative system powered by **React + Vite**, **Node.js / Express**, and **MongoDB Atlas**.
 
+- **Live React Frontend (Vercel):** [https://dynamic-story-react.vercel.app/](https://dynamic-story-react.vercel.app/)
+- **Live Backend API (Render):** [https://dynamic-story.onrender.com](https://dynamic-story.onrender.com)
+
 ---
 
 ## Overview
